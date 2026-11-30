@@ -2,16 +2,22 @@
 # =============================================================================
 #  Funeraria Cristo Rey - instalación en AWS EC2 (Ubuntu Server 24.04)
 #
-#  En el servidor:
-#    git clone https://github.com/BastianGonzalez22/funeraria-cristo-rey.git
-#    sudo bash funeraria-cristo-rey/deploy/aws-ec2.sh        # 1.a vez: instala todo
-#    cd funeraria-cristo-rey && git pull && sudo bash deploy/aws-ec2.sh   # actualizar
-#    sudo bash funeraria-cristo-rey/deploy/aws-ec2.sh ip     # si cambió la IP
+#  Uso con Git (recomendado), en el servidor:
+#    git clone https://github.com/USUARIO/funeraria-cristo-rey.git
+#    sudo bash funeraria-cristo-rey/deploy/aws-ec2.sh      # 1.a vez: instala todo + datos de prueba
+#    cd funeraria-cristo-rey && git pull && sudo bash deploy/aws-ec2.sh   # actualizar (no borra datos)
+#    sudo bash funeraria-cristo-rey/deploy/aws-ec2.sh ip   # solo actualiza la IP pública (APP_URL)
+#
+#  También acepta un zip: ZIP=/home/ubuntu/funeraria-cristo-rey.zip sudo -E bash aws-ec2.sh
+#
+#  Instala: Apache 2 + PHP 8.3 + MariaDB + Composer, y deja el sitio en el puerto 80.
 # =============================================================================
 set -euo pipefail
 
 APP_DIR=/var/www/funeraria
-PROYECTO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # carpeta del git clone
+ZIP="${ZIP:-}"
+# Si el script está dentro del proyecto (deploy/aws-ec2.sh de un git clone), se usa esa carpeta
+PROYECTO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DB_NAME=funeraria_cristo_rey
 DB_USER=funeraria
 CRED_FILE=/root/funeraria-db.txt
@@ -47,20 +53,40 @@ cachear() {
     artisan view:cache
 }
 
-# --- Solo actualizar la IP ---
-if [ "${1:-}" = "ip" ]; then
-    IP=$(ip_publica)
-    [ -n "$IP" ] || { echo "No se pudo obtener la IP pública."; exit 1; }
-    poner_env APP_URL "http://$IP"
+actualizar_ip() {
+    local ip
+    ip=$(ip_publica)
+    [ -n "$ip" ] || { echo "No se pudo obtener la IP pública."; exit 1; }
+    poner_env APP_URL "http://$ip"
     cachear
     systemctl reload apache2
-    echo "Listo: http://$IP"
+    echo; echo "Listo: http://$ip"
+}
+
+if [ -f "$APP_DIR/.env" ] && ! grep -qE '^DB_HOST=(127\.0\.0\.1|localhost)$' "$APP_DIR/.env"; then
+    echo "Esta instancia usa la arquitectura en 3 capas (la base de datos está en otra instancia)."
+    echo "Para actualizar use: sudo bash deploy/3-capas/2-backend.sh"
+    exit 1
+fi
+
+if [ "${1:-}" = "ip" ]; then
+    actualizar_ip
     exit 0
 fi
 
-[ -f "$PROYECTO/artisan" ] || { echo "Ejecute este script desde el repositorio clonado."; exit 1; }
+if [ -z "$ZIP" ] && [ ! -f "$PROYECTO/artisan" ]; then
+    ZIP=$(ls -t ~ubuntu/funeraria-cristo-rey*.zip "$PWD"/funeraria-cristo-rey*.zip 2>/dev/null | head -n1 || true)
+fi
+if [ -n "$ZIP" ]; then
+    [ -f "$ZIP" ] || { echo "No existe el zip $ZIP"; exit 1; }
+    echo "Usando el zip: $ZIP"
+elif [ -f "$PROYECTO/artisan" ]; then
+    echo "Usando el código de: $PROYECTO"
+else
+    echo "Ejecute el script desde el repositorio clonado (deploy/aws-ec2.sh) o indique ZIP=/ruta/al.zip"; exit 1
+fi
 
-# --- 1. Swap (Composer necesita memoria en instancias pequeñas) ---
+# --- 1. Memoria de intercambio (Composer necesita RAM en instancias pequeñas) ---
 if ! swapon --show | grep -q .; then
     paso "Creando 1 GB de swap"
     fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile
@@ -83,23 +109,34 @@ date.timezone = America/Santiago
 expose_php = Off
 INI
 
-# --- 3. Copiar el código (sin pisar .env, fotos ni comprobantes del servidor) ---
+# --- 3. Código ---
 PRIMERA_VEZ=0
 [ -f "$APP_DIR/.env" ] || PRIMERA_VEZ=1
 
 paso "Copiando el código a $APP_DIR"
+TMP=$(mktemp -d)
+if [ -n "$ZIP" ]; then
+    unzip -q "$ZIP" -d "$TMP"
+    ORIGEN="$TMP"
+    [ -f "$ORIGEN/artisan" ] || ORIGEN=$(dirname "$(find "$TMP" -maxdepth 3 -name artisan -type f | head -n1)")
+    [ -f "$ORIGEN/artisan" ] || { echo "El zip no contiene un proyecto Laravel."; exit 1; }
+else
+    ORIGEN="$PROYECTO"
+fi
 mkdir -p "$APP_DIR"
+# Nunca se pisan el .env ni lo subido (fotos, comprobantes) del servidor
 rsync -a --delete \
-    --exclude '.env' --exclude 'vendor/' --exclude '.git/' \
+    --exclude '.env' --exclude 'vendor/' \
     --exclude 'storage/app/' --exclude 'storage/logs/' --exclude 'storage/framework/' \
-    --exclude 'public/storage' \
-    "$PROYECTO"/ "$APP_DIR"/
+    --exclude 'public/storage' --exclude '.git/' \
+    "$ORIGEN"/ "$APP_DIR"/
+rm -rf "$TMP"
 
 mkdir -p "$APP_DIR"/storage/{app/public,app/private,logs} \
          "$APP_DIR"/storage/framework/{cache/data,sessions,views} \
          "$APP_DIR"/bootstrap/cache
 
-# --- 4. Base de datos y .env (solo la primera vez) ---
+# --- 4. Base de datos (solo la primera vez) ---
 if [ "$PRIMERA_VEZ" -eq 1 ]; then
     paso "Creando la base de datos $DB_NAME"
     systemctl enable --now mariadb
@@ -114,7 +151,7 @@ SQL
     printf 'DB_DATABASE=%s\nDB_USERNAME=%s\nDB_PASSWORD=%s\n' "$DB_NAME" "$DB_USER" "$DB_PASS" > "$CRED_FILE"
     chmod 600 "$CRED_FILE"
 
-    paso "Creando el .env de producción"
+    paso "Creando el archivo .env de producción"
     cp "$APP_DIR/.env.example" "$APP_DIR/.env"
     poner_env APP_ENV production
     poner_env APP_DEBUG false
@@ -128,7 +165,7 @@ SQL
 fi
 
 # --- 5. Dependencias y permisos ---
-paso "Instalando dependencias con Composer"
+paso "Instalando dependencias de PHP con Composer"
 cd "$APP_DIR"
 composer install --no-dev --optimize-autoloader --no-interaction --no-progress
 
@@ -168,7 +205,8 @@ APACHE
 a2enmod rewrite headers >/dev/null
 a2dissite 000-default >/dev/null 2>&1 || true
 a2ensite funeraria >/dev/null
-sed -i 's/^ServerTokens .*/ServerTokens Prod/; s/^ServerSignature .*/ServerSignature Off/' /etc/apache2/conf-available/security.conf
+grep -q '^ServerTokens Prod' /etc/apache2/conf-available/security.conf || \
+    sed -i 's/^ServerTokens .*/ServerTokens Prod/; s/^ServerSignature .*/ServerSignature Off/' /etc/apache2/conf-available/security.conf
 apache2ctl configtest
 systemctl enable apache2 >/dev/null
 systemctl restart apache2
@@ -177,6 +215,8 @@ URL=$(grep '^APP_URL=' "$APP_DIR/.env" | cut -d= -f2-)
 echo
 echo "=============================================================="
 echo "  Listo. Abra en el navegador: $URL"
-echo "  Usuario: admin@cristorey.cl / CristoRey2026"
+echo "  Usuarios de prueba: admin@cristorey.cl / CristoRey2026"
 echo "  Clave de la base de datos guardada en $CRED_FILE"
+echo "  Para actualizar: git pull y volver a ejecutar este script"
+echo "  Si la IP cambia: sudo bash $0 ip"
 echo "=============================================================="

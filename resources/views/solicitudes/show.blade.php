@@ -190,6 +190,7 @@
                     <div class="campo full">
                         <label class="check"><input type="checkbox" name="cementerio_confirmado" value="1" @checked($s->cementerio_confirmado)> Hora confirmada con el cementerio / crematorio</label>
                         <label class="check"><input type="checkbox" name="publicar_servicio" value="1" @checked($s->publicar_servicio)> Publicar página del servicio para familiares (velatorio, misa, traslado y libro de condolencias)</label>
+                        <label class="check" style="margin-left:22px"><input type="checkbox" name="mostrar_en_inicio" value="1" @checked($s->mostrar_en_inicio)> Mostrar también en «Velatorios» de la página de inicio (solo con la autorización de la familia)</label>
                     </div>
                     @if ($s->estado !== 'con_observaciones')
                         <div class="campo full"><label>Notas internas</label><textarea class="input" name="observacion">{{ $s->observacion }}</textarea></div>
@@ -234,6 +235,48 @@
                 @endif
             </div>
         </div>
+
+        @php
+            $salasDisp = \App\Models\SalaVelatorio::usables()->get();
+            $salaDesde = $s->sala_desde ?? $s->fecha_hora?->copy()->subDay()->setTime(15, 0);
+            $salaHasta = $s->sala_hasta ?? $s->fecha_hora;
+        @endphp
+        <div class="card" id="sala">
+            <div class="card-header"><h2>Sala de velatorio</h2>
+                @if ($s->sala)<span class="badge b-ok">{{ $s->sala->nombre }}</span>@else<span class="badge b-neutral">Sin sala</span>@endif</div>
+            <div class="card-body">
+                @if ($s->sala)
+                    <p class="small mt-0">Reservada del <strong>{{ $s->sala_desde->format('d/m H:i') }}</strong> al <strong>{{ $s->sala_hasta->format('d/m H:i') }}</strong> · capacidad {{ $s->sala->capacidad }} personas.</p>
+                @endif
+                @if ($salasDisp->isEmpty())
+                    <p class="small muted mb-0">No hay salas registradas.@if (auth()->user()->puede('salas')) <a href="{{ route('salas.index') }}">Crear salas</a>@endif</p>
+                @elseif (! in_array($s->estado, ['rechazada', 'finalizada']))
+                    <form method="POST" action="{{ route('solicitudes.sala', $s) }}">
+                        @csrf
+                        <div class="campo mb-2"><label>Sala</label>
+                            <select class="input" name="sala_id" required>
+                                @foreach ($salasDisp as $sv)
+                                    <option value="{{ $sv->id }}" @selected(old('sala_id', $s->sala_id) == $sv->id) @disabled($sv->estado !== 'disponible')>{{ $sv->nombre }} · {{ $sv->capacidad }} pers.{{ $sv->estado !== 'disponible' ? ' ('.$sv->nombreEstado().')' : '' }}</option>
+                                @endforeach
+                            </select></div>
+                        <div class="form-grid">
+                            <div class="campo"><label>Desde</label><input class="input" type="datetime-local" name="sala_desde" required value="{{ old('sala_desde', $dt($salaDesde)) }}"></div>
+                            <div class="campo"><label>Hasta (cortejo)</label><input class="input" type="datetime-local" name="sala_hasta" required value="{{ old('sala_hasta', $dt($salaHasta)) }}"></div>
+                        </div>
+                        <label class="check small mt-1"><input type="hidden" name="usar_como_lugar" value="0"><input type="checkbox" name="usar_como_lugar" value="1" checked> Usar la sala como «Lugar del velatorio»</label>
+                        <div class="flex mt-2">
+                            <button class="btn btn-primary btn-sm">{{ $s->sala ? 'Cambiar reserva' : 'Reservar sala' }}</button>
+                            @if (auth()->user()->puede('salas'))<a href="{{ route('salas.index', ['desde' => ($salaDesde ?? now())->format('Y-m-d')]) }}" class="btn btn-outline btn-sm">Ver ocupación</a>@endif
+                        </div>
+                    </form>
+                    @if ($s->sala)
+                        <form method="POST" action="{{ route('solicitudes.sala.liberar', $s) }}" class="mt-1" data-confirmar="¿Liberar la sala {{ $s->sala->nombre }}?">@csrf @method('DELETE')<button class="btn btn-danger btn-xs">Liberar sala</button></form>
+                    @endif
+                @endif
+            </div>
+        </div>
+
+        @include('partials.tarjeta', ['accion' => route('solicitudes.tarjeta', $s), 'imagen' => route('solicitudes.tarjeta.imagen', $s)])
 
         <div class="card">
             <div class="card-header"><h2>Coordinación con cementerio o crematorio</h2></div>

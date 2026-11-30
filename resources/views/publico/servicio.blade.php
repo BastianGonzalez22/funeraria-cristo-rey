@@ -1,10 +1,27 @@
 @extends('layouts.publico')
 @section('titulo', 'Servicio de '.$s->nombre_fallecido)
+@php
+    $urlPagina = route('publico.servicio', $s->token_publico);
+    $urlTarjeta = route('publico.tarjeta', $s->token_publico);
+    $textoCompartir = 'En memoria de '.$s->nombre_fallecido.'. Información del velatorio y libro de condolencias:';
+@endphp
+@push('meta')
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="En memoria de {{ $s->nombre_fallecido }}">
+    <meta property="og:description" content="{{ $s->frase_recuerdo ?: 'Información del velatorio, misa y cortejo, y libro de condolencias.' }}">
+    <meta property="og:url" content="{{ $urlPagina }}">
+    <meta property="og:image" content="{{ $urlTarjeta }}">
+    <meta property="og:image:width" content="1080">
+    <meta property="og:image:height" content="1350">
+    <meta name="twitter:card" content="summary_large_image">
+@endpush
 @section('contenido')
 <section class="hero" style="padding:48px 24px">
     <div class="wrap">
         <p class="small" style="letter-spacing:.15em;text-transform:uppercase;color:#b59a77">En memoria de</p>
         <h1>{{ $s->nombre_fallecido }}</h1>
+        @if ($s->anosDeVida())<p style="font-family:var(--serif);font-size:20px;margin:-6px 0 6px">{{ $s->anosDeVida() }}</p>@endif
+        @if ($s->frase_recuerdo)<p style="font-style:italic">«{{ $s->frase_recuerdo }}»</p>@endif
         <p>{{ $s->cliente->nombre_familia }} agradece su compañía en este momento.</p>
     </div>
 </section>
@@ -32,6 +49,19 @@
                     </table>
                 </div>
                 <div class="card-body"><a class="btn btn-whatsapp btn-sm" target="_blank" href="{{ whatsapp_url('', 'Información del servicio de '.$s->nombre_fallecido.': '.url()->current()) }}">Compartir por WhatsApp</a></div>
+            </div>
+            <div class="card" id="tarjeta">
+                <div class="card-header"><h2>Tarjeta recordatorio</h2><span class="meta">Compártala en sus redes</span></div>
+                <div class="card-body tarjeta-grid">
+                    <a href="{{ $urlTarjeta }}" target="_blank" class="tarjeta-preview"><img src="{{ $urlTarjeta }}?v={{ $s->updated_at?->timestamp }}" alt="Tarjeta recordatorio de {{ $s->nombre_fallecido }}" loading="lazy"></a>
+                    <div class="flex flex-wrap" style="align-content:flex-start">
+                        <a href="{{ $urlTarjeta }}?descargar=1" class="btn btn-primary btn-sm">Descargar imagen</a>
+                        <a href="https://wa.me/?text={{ rawurlencode($textoCompartir.' '.$urlPagina) }}" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">WhatsApp</a>
+                        <a href="https://www.facebook.com/sharer/sharer.php?u={{ rawurlencode($urlPagina) }}" target="_blank" rel="noopener" class="btn btn-facebook btn-sm">Facebook</a>
+                        <a href="https://twitter.com/intent/tweet?text={{ rawurlencode($textoCompartir) }}&url={{ rawurlencode($urlPagina) }}" target="_blank" rel="noopener" class="btn btn-x btn-sm">X</a>
+                        <p class="xs muted mt-1 mb-0">Para Instagram, descargue la imagen y súbala como publicación o historia.</p>
+                    </div>
+                </div>
             </div>
         </div>
         <div>

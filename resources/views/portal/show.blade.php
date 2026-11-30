@@ -66,4 +66,7 @@
 </div>
 
 @include('portal._seguimiento', ['s' => $s])
+@if ($s->estado !== 'rechazada')
+    @include('partials.tarjeta', ['accion' => route('portal.tarjeta', $s), 'imagen' => route('portal.tarjeta.imagen', $s)])
+@endif
 @endsection

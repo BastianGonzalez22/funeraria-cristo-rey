@@ -39,6 +39,8 @@ class AbonoController extends Controller
             'abiertos' => Contrato::with('solicitud.cliente')->where('estado', 'vigente')->where('saldo_pendiente', '>', 0)->orderByDesc('id')->get(),
             'ultimos' => Abono::with(['contrato.solicitud.cliente', 'usuario'])->where('estado', '!=', 'pendiente')->latest()->limit(12)->get(),
             'porConfirmar' => Abono::with(['contrato.solicitud.cliente', 'usuario'])->where('estado', 'pendiente')->oldest()->get(),
+            'webpay' => \App\Models\PagoWebpay::with(['contrato.solicitud.cliente', 'abono'])->where('estado', '!=', 'iniciado')
+                ->orWhere('created_at', '<', now()->subMinutes(15))->latest()->limit(10)->get(),
             'mes' => $this->mesValido($request->query('mes')),
             'filtro' => $filtro,
             'conteos' => [

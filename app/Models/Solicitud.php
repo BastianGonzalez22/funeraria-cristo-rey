@@ -33,7 +33,8 @@ class Solicitud extends Model
         'cementerio_confirmado', 'comuna_destino', 'fuera_comuna', 'caso_especial',
         'requiere_apoyo_externo', 'permiso_traslado', 'permiso_sanitario', 'medio_contacto',
         'mensaje', 'documentos', 'elementos', 'personal', 'observacion', 'token_publico',
-        'publicar_servicio', 'estado',
+        'publicar_servicio', 'mostrar_en_inicio', 'estado',
+        'sala_id', 'sala_desde', 'sala_hasta', 'fecha_nacimiento', 'foto_difunto_path', 'frase_recuerdo',
     ];
 
     protected function casts(): array
@@ -43,6 +44,9 @@ class Solicitud extends Model
             'misa_hora' => 'datetime',
             'sepultura_hora' => 'datetime',
             'fecha_defuncion' => 'date',
+            'fecha_nacimiento' => 'date',
+            'sala_desde' => 'datetime',
+            'sala_hasta' => 'datetime',
             'rut_fallecido' => 'encrypted',
             'documentos' => 'array',
             'elementos' => 'array',
@@ -52,7 +56,21 @@ class Solicitud extends Model
             'caso_especial' => 'boolean',
             'requiere_apoyo_externo' => 'boolean',
             'publicar_servicio' => 'boolean',
+            'mostrar_en_inicio' => 'boolean',
         ];
+    }
+
+    public function sala(): BelongsTo
+    {
+        return $this->belongsTo(SalaVelatorio::class, 'sala_id');
+    }
+
+    /** "1950 – 2026" para la tarjeta recordatorio. */
+    public function anosDeVida(): string
+    {
+        $fin = $this->fecha_defuncion?->year;
+
+        return trim(($this->fecha_nacimiento?->year ?? '').($this->fecha_nacimiento && $fin ? ' – ' : '').($fin ?? ''));
     }
 
     public function cliente(): BelongsTo

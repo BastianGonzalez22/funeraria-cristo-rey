@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Ajuste;
 use App\Models\LugarDestino;
 use App\Services\AuditService;
+use App\Services\WebpayService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
 
-/** Imagen del login, imagen de portada y textos del sitio. */
+/** Imagen del login, imagen de portada, textos del sitio, lugares de destino y cuenta Webpay. */
 class ConfiguracionController extends Controller
 {
     private const IMAGENES = [
@@ -24,6 +26,15 @@ class ConfiguracionController extends Controller
             'login_texto' => Ajuste::valor('login_texto', config('funeraria.lema')),
             'portada_titulo' => Ajuste::valor('portada_titulo', config('funeraria.lema')),
             'lugares' => LugarDestino::orderBy('tipo')->orderBy('orden')->orderBy('nombre')->get(),
+            'capacidad' => \App\Services\StockService::capacidad(),
+            'enBodega' => app(\App\Services\StockService::class)->totalEnBodega(),
+            'webpay' => [
+                'activo' => WebpayService::activo(),
+                'ambiente' => WebpayService::ambiente(),
+                'codigo' => Ajuste::valor('webpay_codigo_comercio'),
+                'tiene_llave' => WebpayService::llaveGuardada() !== '',
+                'prueba' => WebpayService::usaCredencialesDePrueba(),
+            ],
         ]);
     }
 
@@ -58,6 +69,65 @@ class ConfiguracionController extends Controller
         AuditService::registrar('configuracion', 'Actualización de la configuración del sitio');
 
         return back()->with('ok', 'Configuración guardada.');
+    }
+
+    /**
+     * Asocia la cuenta Webpay Plus de la funeraria: código de comercio y llave secreta
+     * (la entrega Transbank al contratar). La llave se guarda cifrada y nunca se muestra.
+     */
+    public function guardarWebpay(Request $request)
+    {
+        $d = $request->validate([
+            'webpay_ambiente' => ['required', 'in:integracion,produccion'],
+            'webpay_codigo_comercio' => ['nullable', 'digits_between:8,12'],
+            'webpay_llave' => ['nullable', 'string', 'max:200'],
+        ], [], ['webpay_codigo_comercio' => 'código de comercio', 'webpay_llave' => 'llave secreta']);
+
+        $activo = $request->boolean('webpay_activo');
+        $codigo = $d['webpay_codigo_comercio'] ?? null;
+        $tieneLlave = filled($d['webpay_llave'] ?? null) || WebpayService::llaveGuardada() !== '';
+        if ($activo && $d['webpay_ambiente'] === 'produccion' && (! $codigo || ! $tieneLlave)) {
+            return back()->withInput()->with('error', 'Para cobrar en producción ingrese el código de comercio y la llave secreta que entrega Transbank.');
+        }
+
+        Ajuste::guardar('webpay_activo', $activo ? '1' : '0');
+        Ajuste::guardar('webpay_ambiente', $d['webpay_ambiente']);
+        Ajuste::guardar('webpay_codigo_comercio', $codigo);
+        if (filled($d['webpay_llave'] ?? null)) {
+            Ajuste::guardar('webpay_llave', Crypt::encryptString(trim($d['webpay_llave'])));
+        }
+        if ($request->boolean('webpay_quitar_llave')) {
+            Ajuste::guardar('webpay_llave', null);
+        }
+        AuditService::registrar('configuracion', 'Webpay: '.($activo ? 'activado' : 'desactivado').", ambiente {$d['webpay_ambiente']}".($codigo ? ", comercio {$codigo}" : ''));
+
+        return redirect()->to(route('configuracion.index').'#webpay')->with('ok', 'Configuración de Webpay guardada.');
+    }
+
+    /** Crea una transacción de prueba (no cobra nada) para comprobar que las credenciales funcionan. */
+    public function probarWebpay(WebpayService $webpay)
+    {
+        try {
+            $webpay->crear('PRUEBA'.now()->format('ymdHis'), 'prueba-conexion', 1000, route('webpay.retorno'));
+        } catch (\DomainException $e) {
+            return redirect()->to(route('configuracion.index').'#webpay')->with('error', $e->getMessage());
+        }
+        $c = WebpayService::credenciales();
+
+        return redirect()->to(route('configuracion.index').'#webpay')
+            ->with('ok', "Conexión con Webpay correcta (ambiente {$c['ambiente']}, comercio {$c['codigo']}). No se realizó ningún cobro.");
+    }
+
+    /** Capacidad física de la bodega de urnas (limita las compras y la reposición). */
+    public function guardarBodega(Request $request, \App\Services\StockService $stock)
+    {
+        $enBodega = $stock->totalEnBodega();
+        $d = $request->validate(['bodega_capacidad' => ['required', 'integer', 'min:'.max(1, $enBodega), 'max:1000']],
+            ['bodega_capacidad.min' => "No puede ser menor a las {$enBodega} urnas que hay hoy en bodega."]);
+        Ajuste::guardar('bodega_capacidad', (string) $d['bodega_capacidad']);
+        AuditService::registrar('configuracion', "Capacidad de la bodega: {$d['bodega_capacidad']} urnas");
+
+        return redirect()->to(route('configuracion.index').'#bodega')->with('ok', 'Capacidad de la bodega actualizada.');
     }
 
     /** Agrega un cementerio o crematorio a la lista que se ofrece en las solicitudes. */

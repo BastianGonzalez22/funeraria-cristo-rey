@@ -107,12 +107,14 @@ class PortalController extends Controller
     public function pagos(Request $request)
     {
         $cliente = $request->user()->cliente;
-        $contratos = $cliente ? $cliente->contratos()->with(['abonos', 'solicitud'])->get() : collect();
+        $contratos = $cliente ? $cliente->contratos()->with(['abonos.boleta', 'solicitud'])->get() : collect();
 
         return view('portal.pagos', [
             'contratos' => $contratos,
             'resumen' => $cliente?->resumenPagos(),
             'cuenta' => config('funeraria.cuenta_bancaria'),
+            'webpay' => \App\Services\WebpayService::activo(),
+            'webpayPrueba' => \App\Services\WebpayService::ambiente() === 'integracion',
         ]);
     }
 
@@ -138,6 +140,15 @@ class PortalController extends Controller
             'Recibimos su abono. La funeraria lo verificará y se descontará de su saldo; le avisaremos cuando esté confirmado.',
             route('portal.pagos')
         );
+    }
+
+    /** Boleta electrónica de un pago de la familia. */
+    public function boleta(Request $request, \App\Models\Abono $abono)
+    {
+        $this->autorizar($request, $abono->contrato->solicitud);
+        abort_unless($abono->boleta, 404, 'Este pago aún no tiene boleta.');
+
+        return app(\App\Http\Controllers\BoletaController::class)->descargarPdf($abono->boleta);
     }
 
     public function comprobante(Request $request, Abono $abono)

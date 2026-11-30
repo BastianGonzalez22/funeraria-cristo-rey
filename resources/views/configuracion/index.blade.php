@@ -35,6 +35,49 @@
     <div class="form-acciones"><a href="{{ route('login') }}" target="_blank" class="btn btn-outline" onclick="return confirm('Se abrirá el login en otra pestaña; como ya tiene sesión, puede redirigirlo al panel.')">Ver login</a><button class="btn btn-primary">Guardar</button></div>
 </form>
 
+<div class="card mt-3" id="bodega">
+    <div class="card-header"><h2>Bodega de urnas</h2><span class="meta">Hoy hay {{ $enBodega }} urnas en bodega</span></div>
+    <div class="card-body">
+        <form method="POST" action="{{ route('configuracion.bodega') }}" class="filtros">
+            @csrf
+            <div class="campo"><label>Capacidad máxima (urnas)</label><input class="input" type="number" name="bodega_capacidad" min="{{ max(1, $enBodega) }}" max="1000" value="{{ old('bodega_capacidad', $capacidad) }}" required></div>
+            <button class="btn btn-primary">Guardar</button>
+        </form>
+        <p class="small muted mb-0">Limita cuántas urnas se pueden ingresar en compras y reposición. El dueño maneja un stock de aproximadamente 50 urnas.</p>
+    </div>
+</div>
+
+<div class="card mt-3" id="webpay">
+    <div class="card-header"><h2>Pago en línea · Webpay Plus</h2>
+        @if ($webpay['activo'])<span class="badge b-ok">Activo · {{ $webpay['ambiente'] === 'produccion' ? 'Producción (cobros reales)' : 'Pruebas' }}</span>@else<span class="badge b-neutral">Desactivado</span>@endif</div>
+    <div class="card-body">
+        <p class="small muted mt-0">Las familias pagan su saldo con tarjeta desde «Mis pagos». Cuando Transbank autoriza el pago, el abono se registra solo, con el código de autorización, y se descuenta del saldo.
+            Para cobros reales, la funeraria contrata Webpay Plus en transbank.cl y recibe su <strong>código de comercio</strong> y su <strong>llave secreta</strong>.</p>
+        <form method="POST" action="{{ route('configuracion.webpay') }}" class="form-grid cols-3">
+            @csrf
+            <div class="campo full"><label class="check"><input type="checkbox" name="webpay_activo" value="1" @checked(old('webpay_activo', $webpay['activo']))> Mostrar el botón «Pagar con Webpay» a las familias</label></div>
+            <div class="campo"><label>Ambiente</label>
+                <select class="input" name="webpay_ambiente">
+                    <option value="integracion" @selected(old('webpay_ambiente', $webpay['ambiente']) === 'integracion')>Integración (pruebas, sin cobros)</option>
+                    <option value="produccion" @selected(old('webpay_ambiente', $webpay['ambiente']) === 'produccion')>Producción (cobros reales)</option>
+                </select></div>
+            <div class="campo"><label>Código de comercio</label>
+                <input class="input" name="webpay_codigo_comercio" value="{{ old('webpay_codigo_comercio', $webpay['codigo']) }}" inputmode="numeric" maxlength="12" placeholder="Ej: 597012345678">
+                <div class="ayuda">En pruebas puede dejarlo vacío: se usa el comercio de prueba de Transbank (597055555532).</div></div>
+            <div class="campo"><label>Llave secreta (API Key Secret)</label>
+                <input class="input" type="password" name="webpay_llave" autocomplete="new-password" maxlength="200" placeholder="{{ $webpay['tiene_llave'] ? '•••••••• (guardada; escriba solo para cambiarla)' : 'Pegue la llave que entrega Transbank' }}">
+                <div class="ayuda">Se guarda cifrada y no se vuelve a mostrar.</div>
+                @if ($webpay['tiene_llave'])<label class="check small mt-1"><input type="checkbox" name="webpay_quitar_llave" value="1"> Borrar la llave guardada</label>@endif</div>
+            <div class="campo full form-acciones" style="justify-content:flex-start">
+                <button class="btn btn-primary">Guardar Webpay</button>
+                <button class="btn btn-outline" formaction="{{ route('configuracion.webpay.probar') }}" formnovalidate title="Prueba la configuración ya guardada">Probar conexión</button>
+                @if ($webpay['activo'] && $webpay['prueba'])<span class="small muted">Usando las credenciales públicas de prueba de Transbank.</span>@endif
+            </div>
+        </form>
+        <p class="xs muted mb-0">Tarjeta de prueba: VISA 4051 8856 0044 6623, CVV 123, cualquier fecha futura. En la autenticación del banco de prueba: RUT 11.111.111-1, clave 123.</p>
+    </div>
+</div>
+
 <div class="card mt-3" id="lugares">
     <div class="card-header"><h2>Cementerios y crematorios</h2><span class="meta">Se ofrecen en las solicitudes según el destino final</span></div>
     <div class="card-body p0 tabla-wrap">

@@ -17,12 +17,11 @@ class ReporteController extends Controller
 {
     public function index(Request $request)
     {
-        $mes = Carbon::parse($request->query('mes', now()->format('Y-m')).'-01')->startOfMonth();
-        $fin = $mes->copy()->endOfMonth();
+        [$desde, $hasta] = $this->rango($request);
 
-        // Servicios por mes (últimos 12)
-        $porMes = collect(range(11, 0))->map(function ($i) use ($mes) {
-            $m = $mes->copy()->subMonthsNoOverflow($i);
+        // Servicios por mes: los 12 meses que terminan en el mes de "hasta"
+        $porMes = collect(range(11, 0))->map(function ($i) use ($hasta) {
+            $m = $hasta->copy()->startOfMonth()->subMonthsNoOverflow($i);
 
             return [
                 'mes' => $m->translatedFormat('M y'),
@@ -31,27 +30,39 @@ class ReporteController extends Controller
             ];
         });
 
-        $serviciosMes = Solicitud::with('urna')->whereIn('estado', ['aprobada', 'finalizada'])->whereBetween('fecha_hora', [$mes, $fin])->get();
-        $masVendidos = $serviciosMes->groupBy('tipo_servicio')->map->count()->sortDesc();
-        $urnasMasVendidas = $serviciosMes->filter(fn ($s) => $s->urna)->groupBy(fn ($s) => $s->urna->codigo.' '.$s->urna->modelo)->map->count()->sortDesc()->take(5);
-
-        $gastos = Gasto::whereBetween('fecha', [$mes, $fin])->orderBy('fecha')->get();
-        $ingresos = (int) Abono::where('estado', 'registrado')->whereBetween('fecha', [$mes, $fin])->sum('monto');
+        $servicios = Solicitud::with(['urna', 'sucursal'])->whereIn('estado', ['aprobada', 'finalizada'])->whereBetween('fecha_hora', [$desde, $hasta])->get();
+        $contratos = Contrato::with(['solicitud.cliente', 'convenio', 'abonosValidos'])->whereBetween('created_at', [$desde, $hasta])->get();
+        $abonos = Abono::where('estado', 'registrado')->whereBetween('fecha', [$desde, $hasta])->get();
+        $gastos = Gasto::whereBetween('fecha', [$desde, $hasta])->orderBy('fecha')->get();
+        $ingresos = (int) $abonos->sum('monto');
+        $totalGastos = (int) $gastos->sum('monto');
+        $vendido = (int) $contratos->sum('monto_total');
 
         return view('reportes.index', [
-            'mes' => $mes,
+            'desde' => $desde,
+            'hasta' => $hasta,
+            'presets' => $this->presets(),
             'porMes' => $porMes,
             'maxMes' => max(1, $porMes->max('total')),
-            'masVendidos' => $masVendidos,
-            'urnasMasVendidas' => $urnasMasVendidas,
-            'totalServiciosMes' => $serviciosMes->count(),
+            'totalServicios' => $servicios->count(),
+            'masVendidos' => $servicios->groupBy('tipo_servicio')->map->count()->sortDesc(),
+            'porDestino' => $servicios->groupBy('destino_final')->map->count()->sortDesc(),
+            'porSucursal' => $servicios->groupBy(fn ($s) => $s->sucursal?->nombre ?? 'Sin sucursal')->map->count()->sortDesc(),
+            'urnasMasVendidas' => $servicios->filter(fn ($s) => $s->urna)->groupBy(fn ($s) => $s->urna->codigo.' '.$s->urna->modelo)->map->count()->sortDesc()->take(5),
+            'clientesTop' => $this->clientesQueMasCompran($contratos)->take(10),
+            'pagadores' => $this->pagosRecibidos($desde, $hasta),
+            'ingresosPorMedio' => $abonos->groupBy('medio_pago')->map->sum('monto')->sortDesc(),
+            'vendido' => $vendido,
+            'ticketPromedio' => $contratos->count() ? intdiv($vendido, $contratos->count()) : 0,
+            'descuentos' => (int) $contratos->sum('descuento'),
             'gastos' => $gastos,
-            'gastosPorCategoria' => $gastos->groupBy('categoria')->map->sum('monto'),
-            'totalGastos' => (int) $gastos->sum('monto'),
+            'gastosPorCategoria' => $gastos->groupBy('categoria')->map->sum('monto')->sortDesc(),
+            'totalGastos' => $totalGastos,
             'ingresos' => $ingresos,
             'cobros' => Contrato::with('solicitud.cliente')->conSaldo()->orderBy('fecha_vencimiento')->get(),
-            'boletas' => Abono::with('contrato.solicitud.cliente')->whereBetween('fecha', [$mes, $fin])->orderByDesc('fecha')->get(),
-            'convenios' => Contrato::with('convenio')->whereNotNull('convenio_id')->whereBetween('created_at', [$mes, $fin])->get()->groupBy(fn ($c) => $c->convenio->institucion)->map->count(),
+            'boletas' => Abono::with('contrato.solicitud.cliente')->whereBetween('fecha', [$desde, $hasta])->orderByDesc('fecha')->get(),
+            'convenios' => $contratos->filter(fn ($c) => $c->convenio)->groupBy(fn ($c) => $c->convenio->institucion)
+                ->map(fn ($g) => ['n' => $g->count(), 'total' => (int) $g->sum('monto_total')])->sortByDesc('total'),
         ]);
     }
 
@@ -77,16 +88,16 @@ class ReporteController extends Controller
         return back()->with('ok', 'Gasto eliminado.');
     }
 
-    /** Exporta servicios, cobros y abonos del mes en CSV (se abre en Excel). */
+    /** Exporta servicios, clientes, abonos, gastos y pagos recibidos del período en CSV (se abre en Excel). */
     public function exportar(Request $request): StreamedResponse
     {
-        $mes = Carbon::parse($request->query('mes', now()->format('Y-m')).'-01')->startOfMonth();
-        $fin = $mes->copy()->endOfMonth();
+        [$desde, $hasta] = $this->rango($request);
+        $periodo = $desde->format('d/m/Y').' al '.$hasta->format('d/m/Y');
 
-        return $this->csvSecciones("reporte-{$mes->format('Y-m')}.csv", function ($out) use ($mes, $fin) {
-            fputcsv($out, ['SERVICIOS DEL MES '.$mes->format('m/Y')], ';');
+        return $this->csvSecciones("reporte-{$desde->format('Y-m-d')}-al-{$hasta->format('Y-m-d')}.csv", function ($out) use ($desde, $hasta, $periodo) {
+            fputcsv($out, ['SERVICIOS DEL '.$periodo], ';');
             fputcsv($out, ['Código', 'Fecha', 'Familia', 'Servicio', 'Urna', 'Estado', 'Contrato', 'Total', 'Abonado', 'Saldo'], ';');
-            Solicitud::with(['cliente', 'urna', 'contrato'])->whereBetween('fecha_hora', [$mes, $fin])->orderBy('fecha_hora')->each(function ($s) use ($out) {
+            Solicitud::with(['cliente', 'urna', 'contrato'])->whereBetween('fecha_hora', [$desde, $hasta])->orderBy('fecha_hora')->each(function ($s) use ($out) {
                 fputcsv($out, [
                     $s->codigo(), $s->fecha_hora->format('d/m/Y H:i'), $s->cliente->nombre_familia, $s->nombreServicio(),
                     $s->urna?->codigo, $s->nombreEstado(), $s->contrato?->numero,
@@ -94,31 +105,83 @@ class ReporteController extends Controller
                 ], ';');
             });
             fputcsv($out, [], ';');
+            fputcsv($out, ['CLIENTES QUE MÁS COMPRAN'], ';');
+            fputcsv($out, ['N°', 'Familia', 'Contratante', 'Contratos', 'Total comprado', 'Total pagado', 'Saldo'], ';');
+            $contratos = Contrato::with(['solicitud.cliente', 'abonosValidos'])->whereBetween('created_at', [$desde, $hasta])->get();
+            foreach ($this->clientesQueMasCompran($contratos)->values() as $i => $c) {
+                fputcsv($out, [$i + 1, $c['familia'], $c['contratante'], $c['contratos'], $c['total'], $c['pagado'], $c['saldo']], ';');
+            }
+            fputcsv($out, [], ';');
             fputcsv($out, ['ABONOS / BOLETAS'], ';');
             fputcsv($out, ['Comprobante', 'Fecha', 'Contrato', 'Familia', 'Medio', 'Monto', 'Estado'], ';');
-            Abono::with('contrato.solicitud.cliente')->whereBetween('fecha', [$mes, $fin])->orderBy('fecha')->each(function ($a) use ($out) {
+            Abono::with('contrato.solicitud.cliente')->whereBetween('fecha', [$desde, $hasta])->orderBy('fecha')->each(function ($a) use ($out) {
                 fputcsv($out, [$a->numero_comprobante, $a->fecha->format('d/m/Y'), $a->contrato->numero, $a->contrato->solicitud->cliente->nombre_familia, $a->nombreMedio(), $a->monto, $a->estado], ';');
             });
             fputcsv($out, [], ';');
             fputcsv($out, ['GASTOS'], ';');
             fputcsv($out, ['Fecha', 'Concepto', 'Categoría', 'Monto'], ';');
-            Gasto::whereBetween('fecha', [$mes, $fin])->orderBy('fecha')->each(function ($g) use ($out) {
+            Gasto::whereBetween('fecha', [$desde, $hasta])->orderBy('fecha')->each(function ($g) use ($out) {
                 fputcsv($out, [$g->fecha->format('d/m/Y'), $g->concepto, etiqueta('categorias_gasto', $g->categoria), $g->monto], ';');
             });
         });
     }
 
+    /** Registro de pagos recibidos: quién le ha pagado a la funeraria (Excel/CSV). */
+    public function pagosExportar(Request $request): StreamedResponse
+    {
+        [$desde, $hasta] = $this->rango($request);
+        AuditService::registrar('reporte_pagos', 'Exportación del registro de pagos recibidos del '.$desde->format('d/m/Y').' al '.$hasta->format('d/m/Y'));
+
+        return $this->csvSecciones("pagos-recibidos-{$desde->format('Y-m-d')}-al-{$hasta->format('Y-m-d')}.csv", function ($out) use ($desde, $hasta) {
+            $resumen = $this->pagosRecibidos($desde, $hasta);
+            fputcsv($out, ['REGISTRO DE PAGOS RECIBIDOS DEL '.$desde->format('d/m/Y').' AL '.$hasta->format('d/m/Y')], ';');
+            fputcsv($out, [], ';');
+            fputcsv($out, ['QUIÉN HA PAGADO (resumen por familia)'], ';');
+            fputcsv($out, ['N°', 'Familia', 'Pagado por (contratante)', 'RUT', 'Teléfono', 'N° de pagos', 'Total pagado', 'Medios de pago', 'Último pago', 'Saldo actual'], ';');
+            foreach ($resumen->values() as $i => $p) {
+                fputcsv($out, [$i + 1, $p['familia'], $p['contratante'], $p['rut'], $p['telefono'], $p['n'], $p['total'], $p['medios'], $p['ultimo'], $p['saldo']], ';');
+            }
+            fputcsv($out, ['', 'TOTAL', '', '', '', $resumen->sum('n'), $resumen->sum('total')], ';');
+            fputcsv($out, [], ';');
+            fputcsv($out, ['DETALLE DE CADA PAGO'], ';');
+            fputcsv($out, ['Fecha', 'Comprobante', 'Familia', 'Pagado por', 'Contrato', 'Fallecido', 'Medio', 'N° operación / autorización', 'Monto', 'Recibido por'], ';');
+            foreach ($this->abonosRecibidos($desde, $hasta) as $a) {
+                $cli = $a->contrato->solicitud->cliente;
+                fputcsv($out, [
+                    $a->fecha->format('d/m/Y'), $a->numero_comprobante, $cli->nombre_familia, $cli->nombre_contratante,
+                    $a->contrato->numero, $a->contrato->solicitud->nombre_fallecido, $a->nombreMedio(), $a->referencia, $a->monto,
+                    $a->esWebpay() ? 'Webpay (Transbank)' : ($a->confirmadoPor ?? $a->usuario)?->nombre,
+                ], ';');
+            }
+        });
+    }
+
+    /** Registro de pagos recibidos en PDF. */
+    public function pagosPdf(Request $request)
+    {
+        [$desde, $hasta] = $this->rango($request);
+        AuditService::registrar('reporte_pagos', 'PDF del registro de pagos recibidos del '.$desde->format('d/m/Y').' al '.$hasta->format('d/m/Y'));
+
+        return \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.pagos-recibidos', [
+            'desde' => $desde,
+            'hasta' => $hasta,
+            'resumen' => $this->pagosRecibidos($desde, $hasta),
+            'abonos' => $this->abonosRecibidos($desde, $hasta),
+            'emisor' => $request->user()->nombre,
+        ])->stream("pagos-recibidos-{$desde->format('Y-m-d')}-al-{$hasta->format('Y-m-d')}.pdf");
+    }
+
     /** Nómina mensual de fallecidos para la SEREMI de Salud / Registro Civil. */
     public function seremi(Request $request): StreamedResponse
     {
-        $mes = Carbon::parse($request->query('mes', now()->format('Y-m')).'-01')->startOfMonth();
-        AuditService::registrar('nomina_seremi', 'Exportación de nómina SEREMI '.$mes->format('m/Y'));
+        [$desde, $hasta] = $this->rango($request);
+        AuditService::registrar('nomina_seremi', 'Exportación de nómina SEREMI del '.$desde->format('d/m/Y').' al '.$hasta->format('d/m/Y'));
 
-        return $this->csvSecciones("nomina-seremi-{$mes->format('Y-m')}.csv", function ($out) use ($mes) {
+        return $this->csvSecciones("nomina-seremi-{$desde->format('Y-m-d')}-al-{$hasta->format('Y-m-d')}.csv", function ($out) use ($desde, $hasta) {
             fputcsv($out, ['N°', 'Nombre del fallecido', 'RUT', 'Fecha defunción', 'Fecha servicio', 'Contrato', 'Destino final', 'Cementerio / crematorio', 'Comuna destino', 'Traslado fuera de comuna', 'Permiso sanitario'], ';');
             $i = 1;
             Solicitud::with('contrato')->whereIn('estado', ['aprobada', 'finalizada'])
-                ->whereBetween('fecha_hora', [$mes, $mes->copy()->endOfMonth()])->orderBy('fecha_hora')
+                ->whereBetween('fecha_hora', [$desde, $hasta])->orderBy('fecha_hora')
                 ->each(function ($s) use ($out, &$i) {
                     fputcsv($out, [
                         $i++, $s->nombre_fallecido, $s->rutFallecidoFormateado(), $s->fecha_defuncion?->format('d/m/Y'),
@@ -128,6 +191,89 @@ class ReporteController extends Controller
                     ], ';');
                 });
         });
+    }
+
+    /** Período del reporte: desde/hasta; acepta también el antiguo ?mes=AAAA-MM. Por defecto, el mes en curso. */
+    private function rango(Request $request): array
+    {
+        if (! $request->filled('desde') && ($mes = $this->mesValido($request->query('mes')))) {
+            $inicio = Carbon::parse($mes.'-01');
+
+            return [$inicio->copy()->startOfMonth(), $inicio->copy()->endOfMonth()];
+        }
+
+        return $this->rangoFechas($request, now()->startOfMonth(), now());
+    }
+
+    /** Accesos rápidos de período. */
+    private function presets(): array
+    {
+        $hoy = now();
+        $mesAnterior = $hoy->copy()->subMonthNoOverflow();
+
+        return [
+            'Este mes' => [$hoy->copy()->startOfMonth(), $hoy],
+            'Mes anterior' => [$mesAnterior->copy()->startOfMonth(), $mesAnterior->copy()->endOfMonth()],
+            'Últimos 30 días' => [$hoy->copy()->subDays(29), $hoy],
+            'Últimos 3 meses' => [$hoy->copy()->subMonthsNoOverflow(2)->startOfMonth(), $hoy],
+            'Este año' => [$hoy->copy()->startOfYear(), $hoy],
+            'Año anterior' => [$hoy->copy()->subYear()->startOfYear(), $hoy->copy()->subYear()->endOfYear()],
+        ];
+    }
+
+    /** Ranking de familias por monto contratado en el período (incluye lo pagado y el saldo). */
+    private function clientesQueMasCompran($contratos)
+    {
+        return $contratos->filter(fn ($c) => $c->solicitud?->cliente)
+            ->groupBy(fn ($c) => $c->solicitud->cliente_id)
+            ->map(function ($grupo) {
+                $cliente = $grupo->first()->solicitud->cliente;
+
+                return [
+                    'cliente' => $cliente,
+                    'familia' => $cliente->nombre_familia,
+                    'contratante' => $cliente->nombre_contratante,
+                    'contratos' => $grupo->count(),
+                    'total' => (int) $grupo->sum('monto_total'),
+                    'pagado' => (int) $grupo->sum(fn ($c) => $c->abonosValidos->sum('monto')),
+                    'saldo' => (int) $grupo->sum('saldo_pendiente'),
+                ];
+            })
+            ->sortByDesc('total');
+    }
+
+    /** Abonos confirmados (dinero efectivamente recibido) en el período. */
+    private function abonosRecibidos(Carbon $desde, Carbon $hasta)
+    {
+        return Abono::with(['contrato.solicitud.cliente', 'usuario', 'confirmadoPor'])
+            ->where('estado', 'registrado')
+            ->whereBetween('fecha', [$desde->toDateString(), $hasta->toDateString()])
+            ->orderBy('fecha')->orderBy('id')
+            ->get();
+    }
+
+    /** Quién ha pagado: total, cantidad y medios por familia, de mayor a menor. */
+    private function pagosRecibidos(Carbon $desde, Carbon $hasta)
+    {
+        return $this->abonosRecibidos($desde, $hasta)
+            ->groupBy(fn ($a) => $a->contrato->solicitud->cliente_id)
+            ->map(function ($grupo) {
+                $cli = $grupo->first()->contrato->solicitud->cliente;
+
+                return [
+                    'cliente' => $cli,
+                    'familia' => $cli->nombre_familia,
+                    'contratante' => $cli->nombre_contratante,
+                    'rut' => $cli->rutFormateado(),
+                    'telefono' => $cli->telefono,
+                    'n' => $grupo->count(),
+                    'total' => (int) $grupo->sum('monto'),
+                    'medios' => $grupo->map(fn ($a) => $a->nombreMedio())->unique()->implode(', '),
+                    'ultimo' => $grupo->max('fecha')->format('d/m/Y'),
+                    'saldo' => (int) $grupo->map->contrato->unique('id')->sum('saldo_pendiente'),
+                ];
+            })
+            ->sortByDesc('total');
     }
 
     private function csvSecciones(string $nombre, callable $escribir): StreamedResponse

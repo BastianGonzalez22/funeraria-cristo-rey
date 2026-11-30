@@ -19,6 +19,12 @@ use Illuminate\Support\Facades\DB;
  */
 class StockService
 {
+    /** Capacidad de la bodega: la definida en Configuración o, si no hay, la del archivo .env. */
+    public static function capacidad(): int
+    {
+        return (int) (\App\Models\Ajuste::valor('bodega_capacidad') ?: config('funeraria.bodega_capacidad'));
+    }
+
     public function totalEnBodega(): int
     {
         return UrnaUnidad::enBodega()->count();
@@ -31,7 +37,7 @@ class StockService
 
     public function espacioLibre(): int
     {
-        return max(0, (int) config('funeraria.bodega_capacidad') - $this->totalEnBodega());
+        return max(0, self::capacidad() - $this->totalEnBodega());
     }
 
     /** Indicadores de bodega para el dashboard y la pantalla de stock. */
@@ -48,7 +54,7 @@ class StockService
             'personalizadas' => $personalizadas,
             'modelos_pedido' => Urna::where('bajo_pedido', true)->count(),
             'modelos' => Urna::count(),
-            'capacidad' => (int) config('funeraria.bodega_capacidad'),
+            'capacidad' => self::capacidad(),
             'libre' => $this->espacioLibre(),
             'por_categoria' => UrnaUnidad::query()->join('urnas', 'urnas.id', '=', 'urna_unidades.urna_id')
                 ->whereIn('urna_unidades.estado', ['disponible', 'reservada'])
@@ -71,7 +77,7 @@ class StockService
 
             $libre = $this->espacioLibre();
             if ($cantidad > $libre) {
-                throw new DomainException("La compra supera la capacidad de la bodega: quedan {$libre} espacios de ".config('funeraria.bodega_capacidad').'.');
+                throw new DomainException("La compra supera la capacidad de la bodega: quedan {$libre} espacios de ".self::capacidad().'.');
             }
 
             $costoUnitario = $cantidad ? (int) round($costoTotal / $cantidad) : 0;

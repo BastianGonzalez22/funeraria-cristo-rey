@@ -324,3 +324,13 @@ document.querySelectorAll('input[type=file][data-previa-fondo]').forEach(functio
         filtrar();
     });
 })();
+
+// Portal: pago con Webpay (monto sugerido según el contrato elegido)
+document.querySelectorAll('[data-webpay-contrato]').forEach(function (sel) {
+    var form = sel.closest('form');
+    var monto = form.querySelector('[data-webpay-monto]');
+    var total = form.querySelector('[data-webpay-total]');
+    var op = function () { return sel.options[sel.selectedIndex]; };
+    sel.addEventListener('change', function () { monto.value = op().getAttribute('data-cuota'); });
+    if (total) { total.addEventListener('click', function () { monto.value = op().getAttribute('data-saldo'); }); }
+});

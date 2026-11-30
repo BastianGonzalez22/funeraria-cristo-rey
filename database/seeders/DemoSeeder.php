@@ -91,7 +91,7 @@ class DemoSeeder extends Seeder
         $contreras = $fam('Contreras', 'María Contreras', '+56 9 8123 4455', 'whatsapp');
         $s1 = $svc->crear($base($contreras, 'José Contreras Ruiz', $hoy->copy()->addDay()->setTime(10, 0), 'U-102', ['convenio_id' => $convenio('IPS')]), $admin, null, true);
         $c1 = $svc->aprobar($s1, ['abono_inicial' => 250000, 'medio_pago' => 'transferencia', 'cuota_mortuoria_en_tramite' => true, 'forzar' => true], $admin);
-        $s1->update(['publicar_servicio' => true, 'elementos' => ['cruz' => true, 'tarjetas' => true, 'foto' => true], 'personal' => [['tarea' => 'Retiro y preparación', 'persona' => 'J. Pérez y P. Lillo'], ['tarea' => 'Cortejo', 'persona' => 'P. Lillo']]]);
+        $s1->update(['publicar_servicio' => true, 'mostrar_en_inicio' => true, 'elementos' => ['cruz' => true, 'tarjetas' => true, 'foto' => true], 'personal' => [['tarea' => 'Retiro y preparación', 'persona' => 'J. Pérez y P. Lillo'], ['tarea' => 'Cortejo', 'persona' => 'P. Lillo']]]);
         $flota->asignar($s1->fresh(), [
             'vehiculo_id' => Vehiculo::where('tipo', 'carroza')->value('id'), 'chofer_id' => Chofer::where('nombre', 'Pedro Lillo')->value('id'),
             'inicio' => $s1->fecha_hora->copy()->subHour(), 'fin' => $s1->fecha_hora->copy()->addHours(3),

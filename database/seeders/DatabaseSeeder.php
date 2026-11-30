@@ -152,6 +152,7 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $this->call(DemoSeeder::class);
+        $this->call(MejorasDemoSeeder::class);
     }
 
     /** Copia las fotos de ejemplo (database/seeders/fotos/U-101-1.png…) a la galería del modelo. */

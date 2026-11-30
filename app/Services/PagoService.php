@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Abono;
 use App\Models\Contrato;
+use App\Models\PagoWebpay;
 use App\Models\User;
 use DomainException;
 use Illuminate\Http\UploadedFile;
@@ -170,6 +171,41 @@ class PagoService
         }
         $abono->update(['estado' => 'rechazado', 'motivo_anulacion' => $motivo, 'confirmado_por' => $usuario->id, 'confirmado_at' => now()]);
         AuditService::registrar('abono_rechazado', 'Rechazo de abono informado por la familia: '.$motivo, $abono->contrato);
+    }
+
+    /*
+     | Pago en línea con Webpay Plus: Transbank ya autorizó el cargo, por lo
+     | que el abono queda registrado de inmediato (no requiere verificación).
+     */
+    public function registrarWebpay(PagoWebpay $pago): Abono
+    {
+        return DB::transaction(function () use ($pago) {
+            $p = PagoWebpay::whereKey($pago->id)->lockForUpdate()->firstOrFail();
+            if ($p->abono_id) {
+                return $p->abono;
+            }
+            if ($p->estado !== 'autorizado') {
+                throw new DomainException('El pago en Webpay no está autorizado.');
+            }
+
+            $abono = $this->registrarEnTransaccion($p->contrato, [
+                'monto' => $p->monto,
+                'medio_pago' => 'webpay',
+                'fecha' => ($p->fecha_transaccion ?? now())->toDateString(),
+                'referencia' => trim('Cód. autorización '.$p->codigo_autorizacion.($p->tarjeta ? ' · tarjeta **** '.$p->tarjeta : '')),
+            ], $p->usuario);
+            // No lo confirmó un funcionario: lo autorizó Transbank
+            $abono->forceFill(['confirmado_por' => null, 'confirmado_at' => $p->fecha_transaccion ?? now()])->save();
+            $p->update(['abono_id' => $abono->id]);
+
+            AuditService::registrar('pago_webpay', "Pago Webpay {$p->orden_compra} por ".clp($p->monto)." (aut. {$p->codigo_autorizacion}) → abono {$abono->numero_comprobante}", $p->contrato, [
+                'orden_compra' => $p->orden_compra,
+                'codigo_autorizacion' => $p->codigo_autorizacion,
+                'ambiente' => $p->ambiente,
+            ]);
+
+            return $abono;
+        });
     }
 
     /** Historia 7: liquidación (finiquito) cuando el saldo es cero. */

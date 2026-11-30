@@ -10,13 +10,48 @@
         <div class="flex flex-wrap mt-3">
             <a href="tel:{{ preg_replace('/\s/', '', config('funeraria.telefono')) }}" class="btn btn-primary">Llamar ahora: {{ config('funeraria.telefono') }}</a>
             <a href="{{ whatsapp_url(null, 'Hola, necesito información sobre un servicio funerario.') }}" class="btn btn-whatsapp" target="_blank" rel="noopener">Escribir por WhatsApp</a>
+            @if ($velatorios->isNotEmpty())<a href="#velatorios" class="btn btn-outline">Velatorios de hoy y próximos días</a>@endif
             <a href="{{ route('registro') }}" class="btn btn-outline">Solicitar servicio en línea</a>
             @guest<a href="{{ route('login') }}" class="btn btn-ingresar">Ingresar al sistema</a>@endguest
         </div>
     </div>
 </section>
 
-<section class="seccion-pub">
+@if ($velatorios->isNotEmpty())
+<section class="seccion-pub" id="velatorios">
+    <h2>Velatorios y servicios</h2>
+    <p class="muted">Acompañe a las familias que hoy despiden a un ser querido. Publicado con su autorización.</p>
+    <div class="grid-3 mt-2">
+        @foreach ($velatorios as $v)
+            <div class="card mb-0 velatorio-pub">
+                <div class="card-body">
+                    <p class="xs muted mb-0" style="letter-spacing:.12em;text-transform:uppercase">En memoria de</p>
+                    <h3 class="mb-1">{{ $v->nombre_fallecido }}</h3>
+                    <p class="small muted mt-0">{{ $v->cliente->nombre_familia }}</p>
+                    <table class="tabla small">
+                        @if ($v->lugar_velatorio)
+                            <tr><td class="strong">Velatorio</td><td>{{ $v->lugar_velatorio }}</td></tr>
+                        @endif
+                        @if ($v->misa_hora || $v->misa_lugar)
+                            <tr><td class="strong">Misa</td><td>{{ $v->misa_hora ? ucfirst(fecha($v->misa_hora, 'l d/m, H:i')) : '' }}{{ $v->misa_hora && $v->misa_lugar ? ' · ' : '' }}{{ $v->misa_lugar }}</td></tr>
+                        @endif
+                        <tr><td class="strong">Cortejo</td><td>{{ ucfirst(fecha($v->fecha_hora, 'l d/m, H:i')) }}</td></tr>
+                        @if ($v->cementerio_crematorio)
+                            <tr><td class="strong">{{ $v->destino_final === 'cremacion' ? 'Crematorio' : 'Cementerio' }}</td><td>{{ $v->cementerio_crematorio }}</td></tr>
+                        @endif
+                    </table>
+                    <div class="flex flex-wrap mt-2">
+                        <a href="{{ route('publico.servicio', $v->token_publico) }}" class="btn btn-primary btn-sm">Ver servicio y dejar condolencias</a>
+                        @if ($v->lugar_velatorio)<a href="{{ mapa_url($v->lugar_velatorio) }}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Cómo llegar</a>@endif
+                    </div>
+                </div>
+            </div>
+        @endforeach
+    </div>
+</section>
+@endif
+
+<section class="seccion-pub" @if ($velatorios->isNotEmpty()) style="padding-top:0" @endif>
     <h2>Nuestros servicios</h2>
     <p class="muted">En todos nuestros servicios entregamos cruz, tarjetas de agradecimiento, foto marcada y flores. El valor cambia según la urna elegida.</p>
     <div class="grid-3 mt-2">

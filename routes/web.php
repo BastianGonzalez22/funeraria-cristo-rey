@@ -14,8 +14,12 @@ use App\Http\Controllers\FlotaController;
 use App\Http\Controllers\ItinerarioController;
 use App\Http\Controllers\PersonalController;
 use App\Http\Controllers\Portal\PortalController;
+use App\Http\Controllers\Portal\WebpayController;
 use App\Http\Controllers\Publico\SitioController;
+use App\Http\Controllers\BoletaController;
 use App\Http\Controllers\ReporteController;
+use App\Http\Controllers\SalaController;
+use App\Http\Controllers\TarjetaController;
 use App\Http\Controllers\ReposicionController;
 use App\Http\Controllers\RolController;
 use App\Http\Controllers\SolicitudController;
@@ -41,7 +45,14 @@ Route::controller(SitioController::class)->group(function () {
     Route::post('/opiniones', 'enviarOpinion')->middleware('throttle:5,1')->name('publico.opinion');
     Route::get('/servicio/{token}', 'servicio')->name('publico.servicio');
     Route::post('/servicio/{token}/condolencias', 'condolencia')->middleware('throttle:10,1')->name('publico.condolencia');
+    Route::get('/servicio/{token}/tarjeta.png', [TarjetaController::class, 'publica'])->middleware('throttle:60,1')->name('publico.tarjeta');
 });
+
+/*
+| Retorno de Webpay (Transbank): público y sin token CSRF, porque lo invoca la
+| redirección desde Webpay. Solo procesa transacciones creadas por el sistema.
+*/
+Route::match(['get', 'post'], '/webpay/retorno', [WebpayController::class, 'retorno'])->middleware('throttle:30,1')->name('webpay.retorno');
 
 /*
 |--------------------------------------------------------------------------
@@ -74,8 +85,13 @@ Route::middleware(['auth', 'activo'])->group(function () {
         Route::put('/solicitudes/{solicitud}', 'update')->name('update');
         Route::get('/pagos', 'pagos')->name('pagos');
         Route::post('/pagos/abonar', 'abonar')->middleware('throttle:10,1')->name('abonar');
+        Route::post('/pagos/webpay', [WebpayController::class, 'iniciar'])->middleware('throttle:10,1')->name('webpay.iniciar');
+        Route::get('/pagos/webpay/{pago}', [WebpayController::class, 'resultado'])->name('webpay.resultado');
         Route::get('/comprobantes/{abono}', 'comprobante')->name('comprobante');
         Route::get('/contratos/{contrato}/pdf', 'contratoPdf')->name('contrato.pdf');
+        Route::get('/boletas/{abono}', 'boleta')->name('boleta');
+        Route::get('/solicitudes/{solicitud}/tarjeta.png', [TarjetaController::class, 'portal'])->name('tarjeta.imagen');
+        Route::post('/solicitudes/{solicitud}/tarjeta', [TarjetaController::class, 'guardarPortal'])->name('tarjeta');
     });
 
     /*
@@ -124,6 +140,10 @@ Route::middleware(['auth', 'activo'])->group(function () {
             Route::post('/solicitudes/{solicitud}/observar', [SolicitudController::class, 'observar'])->name('solicitudes.observar');
             Route::post('/solicitudes/{solicitud}/rechazar', [SolicitudController::class, 'rechazar'])->name('solicitudes.rechazar');
             Route::post('/solicitudes/{solicitud}/finalizar', [SolicitudController::class, 'finalizar'])->name('solicitudes.finalizar');
+            Route::post('/solicitudes/{solicitud}/sala', [SalaController::class, 'reservar'])->name('solicitudes.sala');
+            Route::delete('/solicitudes/{solicitud}/sala', [SalaController::class, 'liberar'])->name('solicitudes.sala.liberar');
+            Route::post('/solicitudes/{solicitud}/tarjeta', [TarjetaController::class, 'guardar'])->name('solicitudes.tarjeta');
+            Route::get('/solicitudes/{solicitud}/tarjeta.png', [TarjetaController::class, 'panel'])->name('solicitudes.tarjeta.imagen');
             Route::get('/solicitudes/{solicitud}/certificado', [SolicitudController::class, 'certificado'])->name('solicitudes.certificado');
             Route::get('/contratos/{contrato}/pdf', [ContratoController::class, 'pdf'])->name('contratos.pdf');
         });
@@ -224,11 +244,31 @@ Route::middleware(['auth', 'activo'])->group(function () {
             Route::get('/contratos/{contrato}/finiquito', [ContratoController::class, 'finiquito'])->name('contratos.finiquito');
         });
 
+        // Salas de velatorio
+        Route::middleware('permiso:salas')->group(function () {
+            Route::get('/salas', [SalaController::class, 'index'])->name('salas.index');
+            Route::post('/salas', [SalaController::class, 'store'])->name('salas.store');
+            Route::put('/salas/{sala}', [SalaController::class, 'update'])->name('salas.update');
+            Route::delete('/salas/{sala}', [SalaController::class, 'destroy'])->name('salas.destroy');
+        });
+
+        // Boletas electrónicas (simulación SII)
+        Route::middleware('permiso:boletas')->group(function () {
+            Route::get('/boletas', [BoletaController::class, 'index'])->name('boletas.index');
+            Route::get('/boletas/exportar', [BoletaController::class, 'exportar'])->name('boletas.exportar');
+            Route::post('/boletas/pendientes', [BoletaController::class, 'emitirPendientes'])->name('boletas.pendientes');
+            Route::post('/boletas/emisor', [BoletaController::class, 'configurar'])->name('boletas.configurar');
+            Route::get('/boletas/{boleta}/pdf', [BoletaController::class, 'pdf'])->name('boletas.pdf');
+            Route::get('/boletas/{boleta}/xml', [BoletaController::class, 'xml'])->name('boletas.xml');
+        });
+
         // Reportes
         Route::middleware('permiso:reportes')->group(function () {
             Route::get('/reportes', [ReporteController::class, 'index'])->name('reportes.index');
             Route::get('/reportes/exportar', [ReporteController::class, 'exportar'])->name('reportes.exportar');
             Route::get('/reportes/seremi', [ReporteController::class, 'seremi'])->name('reportes.seremi');
+            Route::get('/reportes/pagos-recibidos', [ReporteController::class, 'pagosExportar'])->name('reportes.pagos.exportar');
+            Route::get('/reportes/pagos-recibidos/pdf', [ReporteController::class, 'pagosPdf'])->name('reportes.pagos.pdf');
             Route::post('/gastos', [ReporteController::class, 'guardarGasto'])->name('gastos.store');
             Route::delete('/gastos/{gasto}', [ReporteController::class, 'eliminarGasto'])->name('gastos.destroy');
         });
@@ -254,6 +294,9 @@ Route::middleware(['auth', 'activo'])->group(function () {
         Route::middleware('permiso:configuracion')->group(function () {
             Route::get('/configuracion', [ConfiguracionController::class, 'index'])->name('configuracion.index');
             Route::post('/configuracion', [ConfiguracionController::class, 'guardar'])->name('configuracion.guardar');
+            Route::post('/configuracion/bodega', [ConfiguracionController::class, 'guardarBodega'])->name('configuracion.bodega');
+            Route::post('/configuracion/webpay', [ConfiguracionController::class, 'guardarWebpay'])->name('configuracion.webpay');
+            Route::post('/configuracion/webpay/probar', [ConfiguracionController::class, 'probarWebpay'])->middleware('throttle:5,1')->name('configuracion.webpay.probar');
             Route::post('/configuracion/lugares', [ConfiguracionController::class, 'guardarLugar'])->name('configuracion.lugares.guardar');
             Route::patch('/configuracion/lugares/{lugar}', [ConfiguracionController::class, 'alternarLugar'])->name('configuracion.lugares.alternar');
             Route::delete('/configuracion/lugares/{lugar}', [ConfiguracionController::class, 'eliminarLugar'])->name('configuracion.lugares.eliminar');

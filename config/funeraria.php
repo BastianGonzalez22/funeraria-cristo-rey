@@ -18,7 +18,7 @@ return [
     'direccion' => env('FUNERARIA_DIRECCION', 'Temuco, Región de La Araucanía'),
 
     // Bodega: capacidad física y reposición habitual al llegar a 5 unidades.
-    'bodega_capacidad' => (int) env('BODEGA_CAPACIDAD', 30),
+    'bodega_capacidad' => (int) env('BODEGA_CAPACIDAD', 60),
     'stock_minimo_defecto' => 5,
 
     // Abono mínimo para aceptar una solicitud (mitad del valor del servicio).
@@ -145,6 +145,8 @@ return [
         'web' => ['Sitio web', 'Mensajes, opiniones y condolencias'],
         'finanzas' => ['Finanzas', 'Abonos, pagos, contratos y liquidaciones'],
         'reportes' => ['Reportes', 'Reportes, gastos y exportaciones'],
+        'salas' => ['Salas de velatorio', 'Mantenedor de salas y su ocupación'],
+        'boletas' => ['Boletas electrónicas', 'Boletas de cada pago (formato SII) y datos del emisor'],
         'roles' => ['Administrar usuarios y roles', 'Crear, editar y eliminar usuarios y roles'],
         'auditoria' => ['Auditoría', 'Registro inalterable de acciones'],
         'configuracion' => ['Configuración del sitio', 'Imagen del login y de la portada'],
@@ -152,8 +154,8 @@ return [
     ],
 
     'permisos_por_rol' => [
-        'administrador' => ['dashboard', 'solicitudes', 'clientes', 'urnas', 'stock', 'reposicion', 'flota', 'calendario', 'itinerarios', 'personal', 'convenios', 'usuarios', 'web', 'finanzas', 'reportes', 'roles', 'auditoria', 'configuracion'],
-        'encargado' => ['dashboard', 'solicitudes', 'clientes', 'urnas', 'stock', 'reposicion', 'flota', 'calendario', 'itinerarios', 'personal', 'convenios', 'usuarios', 'web'],
+        'administrador' => ['dashboard', 'solicitudes', 'clientes', 'urnas', 'stock', 'reposicion', 'flota', 'calendario', 'itinerarios', 'personal', 'convenios', 'usuarios', 'web', 'finanzas', 'reportes', 'salas', 'boletas', 'roles', 'auditoria', 'configuracion'],
+        'encargado' => ['dashboard', 'solicitudes', 'clientes', 'urnas', 'stock', 'reposicion', 'flota', 'calendario', 'itinerarios', 'personal', 'convenios', 'usuarios', 'web', 'salas'],
         'registrador' => ['dashboard', 'solicitudes', 'clientes', 'usuarios', 'calendario', 'convenios'],
         'reponedor' => ['stock', 'reposicion'],
         'chofer' => ['itinerarios', 'stock', 'reposicion'],
@@ -168,6 +170,32 @@ return [
         'titular' => env('FUNERARIA_TITULAR', 'Funeraria Cristo Rey'),
         'rut' => env('FUNERARIA_RUT', '76.000.000-0'),
         'email' => env('FUNERARIA_EMAIL', 'contacto@funerariacristorey.cl'),
+    ],
+
+    // Pagos que entran por la pasarela en línea (no se eligen a mano en el panel)
+    'medios_pago_en_linea' => [
+        'webpay' => 'Webpay Plus (pago en línea)',
+    ],
+
+    // Webpay Plus (Transbank). Credenciales públicas de integración (pruebas) según transbankdevelopers.cl
+    'webpay' => [
+        'integracion' => [
+            'url' => 'https://webpay3gint.transbank.cl',
+            'codigo_comercio' => '597055555532',
+            'llave' => '579B532A7440BB0C9079DED94D31EA1615BACEB56610332264630D42D0A36B1C',
+        ],
+        'produccion' => [
+            'url' => 'https://webpay3g.transbank.cl',
+        ],
+        'tipos_pago' => [
+            'VD' => 'Débito (Redcompra)',
+            'VP' => 'Prepago',
+            'VN' => 'Crédito sin cuotas',
+            'VC' => 'Crédito en cuotas',
+            'SI' => '3 cuotas sin interés',
+            'S2' => '2 cuotas sin interés',
+            'NC' => 'Cuotas sin interés',
+        ],
     ],
 
     'categorias_gasto' => [

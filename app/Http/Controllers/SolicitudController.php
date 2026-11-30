@@ -175,6 +175,7 @@ class SolicitudController extends Controller
             'misa_lugar' => $d['misa_lugar'] ?? null,
             'misa_hora' => $d['misa_hora'] ?? null,
             'publicar_servicio' => $request->boolean('publicar_servicio'),
+            'mostrar_en_inicio' => $request->boolean('publicar_servicio') && $request->boolean('mostrar_en_inicio'),
         ]);
         if ($solicitud->estado !== 'con_observaciones' && array_key_exists('observacion', $d)) {
             $solicitud->observacion = $d['observacion'];

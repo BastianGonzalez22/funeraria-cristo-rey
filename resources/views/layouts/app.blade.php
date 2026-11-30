@@ -37,7 +37,7 @@
                 {!! $nav('portal.pagos', 'Mis pagos', '●') !!}
             @endif
 
-            @if ($u->puede('dashboard', 'solicitudes', 'clientes', 'stock', 'urnas', 'reposicion', 'flota', 'calendario', 'finanzas', 'itinerarios'))
+            @if ($u->puede('dashboard', 'solicitudes', 'clientes', 'stock', 'urnas', 'salas', 'boletas', 'reposicion', 'flota', 'calendario', 'finanzas', 'itinerarios'))
                 <div class="seccion">Principal</div>
                 @if ($u->puede('dashboard')) {!! $nav('dashboard', 'Dashboard', '■') !!} @endif
                 @if ($u->puede('solicitudes')) {!! $nav('solicitudes.index', 'Solicitudes', '▤', $enRevision, 'solicitudes.*') !!} @endif
@@ -45,9 +45,11 @@
                 @if ($u->puede('stock', 'urnas', 'reposicion')) {!! $nav('urnas.index', $u->puede('urnas') ? 'Stock de Urnas' : 'Bodega de urnas', '◆', null, 'urnas.*|unidades.*') !!} @endif
                 @if ($u->puede('reposicion')) {!! $nav('reposicion.index', 'Reposición', '⇪', $stockBajo ?: null) !!} @endif
                 @if ($u->puede('flota')) {!! $nav('flota.index', 'Flota y Cortejos', '▶', null, 'flota.*') !!} @endif
+                @if ($u->puede('salas')) {!! $nav('salas.index', 'Salas de velatorio', '▢') !!} @endif
                 @if ($u->puede('itinerarios')) {!! $nav('itinerario.index', $u->puede('flota') ? 'Rutas de choferes' : 'Mis rutas', '➜', null, 'itinerario.*') !!} @endif
                 @if ($u->puede('calendario')) {!! $nav('calendario.index', 'Calendario', '▦') !!} @endif
                 @if ($u->puede('finanzas')) {!! $nav('abonos.index', 'Abonos y Pagos', '●', $abonosPendientes ?: null, 'abonos.*|contratos.*') !!} @endif
+                @if ($u->puede('boletas')) {!! $nav('boletas.index', 'Boletas (SII)', '▤') !!} @endif
             @endif
 
             @if ($u->puede('usuarios', 'roles', 'convenios', 'personal', 'web', 'reportes', 'auditoria', 'configuracion'))

@@ -12,10 +12,34 @@
 @endif
 
 @php $abiertos = $contratos->where('estado', 'vigente')->where('saldo_pendiente', '>', 0); @endphp
+@if ($abiertos->isNotEmpty() && $webpay)
+    <div class="card" id="pagar-webpay" style="border-color:#c9b48f">
+        <div class="card-header"><h2>Pagar en línea con Webpay</h2><span class="meta">Tarjeta de débito, crédito o prepago · se descuenta al instante</span></div>
+        <div class="card-body">
+            <form method="POST" action="{{ route('portal.webpay.iniciar') }}" class="filtros">
+                @csrf
+                <div class="campo" style="min-width:280px"><label>Contrato</label>
+                    <select class="input" name="contrato_id" required data-webpay-contrato>
+                        @foreach ($abiertos as $c)
+                            <option value="{{ $c->id }}" data-saldo="{{ $c->saldo_pendiente }}" data-cuota="{{ $c->cuotas > 1 ? $c->valorCuota() : $c->saldo_pendiente }}" @selected(old('contrato_id') == $c->id)>{{ $c->numero }} · {{ $c->solicitud->nombre_fallecido }} — saldo {{ clp($c->saldo_pendiente) }}</option>
+                        @endforeach
+                    </select></div>
+                <div class="campo"><label>Monto a pagar</label>
+                    <input class="input" type="number" name="monto" min="1000" step="1" required data-webpay-monto
+                           value="{{ old('monto', $abiertos->first()->cuotas > 1 ? $abiertos->first()->valorCuota() : $abiertos->first()->saldo_pendiente) }}"></div>
+                <button class="btn btn-primary">Pagar con Webpay</button>
+                <button type="button" class="btn btn-outline btn-sm" data-webpay-total>Pagar el saldo completo</button>
+            </form>
+            <p class="xs muted mb-0 mt-2">Será dirigido al sitio seguro de Transbank. Al aprobarse, el abono queda registrado con su código de autorización y puede descargar el comprobante de inmediato.
+                @if ($webpayPrueba) <strong>Ambiente de pruebas:</strong> use la tarjeta VISA 4051 8856 0044 6623, CVV 123, cualquier fecha futura; RUT 11.111.111-1 y clave 123.@endif</p>
+        </div>
+    </div>
+@endif
+
 @if ($abiertos->isNotEmpty())
     <div class="grid-2-1" id="abonar">
         <div class="card">
-            <div class="card-header"><h2>Realizar un abono</h2><span class="meta">Transferencia o depósito</span></div>
+            <div class="card-header"><h2>{{ $webpay ? 'O informe una transferencia' : 'Realizar un abono' }}</h2><span class="meta">Transferencia o depósito</span></div>
             <div class="card-body">
                 <form method="POST" action="{{ route('portal.abonar') }}" enctype="multipart/form-data">
                     @csrf
@@ -91,7 +115,7 @@
                                 <x-estado valor="registrado" texto="Confirmado" />
                             @endif
                         </td>
-                        <td>@if ($a->estado === 'registrado')<a href="{{ route('portal.comprobante', $a) }}" target="_blank" class="btn btn-outline btn-xs">Comprobante PDF</a>@endif</td>
+                        <td class="nowrap">@if ($a->estado === 'registrado')<a href="{{ route('portal.comprobante', $a) }}" target="_blank" class="btn btn-outline btn-xs">Comprobante PDF</a>@if ($a->boleta) <a href="{{ route('portal.boleta', $a) }}" target="_blank" class="btn btn-outline btn-xs">Boleta</a>@endif @endif</td>
                     </tr>
                 @empty
                     <tr><td colspan="6" class="muted text-center">Aún no registra abonos.</td></tr>

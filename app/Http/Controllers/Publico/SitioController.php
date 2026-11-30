@@ -25,6 +25,16 @@ class SitioController extends Controller
             'destacadas' => Urna::with('imagenes')->where('publica', true)->ofrecibles()->orderBy('precio')->limit(4)->get(),
             'convenios' => Convenio::vigentes()->orderBy('institucion')->get(),
             'opiniones' => Opinion::where('publicada', true)->latest()->limit(6)->get(),
+            // Velatorios que la familia autorizó mostrar: desde hoy hasta los próximos 10 días
+            'velatorios' => Solicitud::with('cliente')
+                ->where('publicar_servicio', true)
+                ->where('mostrar_en_inicio', true)
+                ->whereIn('estado', ['aprobada', 'finalizada'])
+                ->where('fecha_hora', '>=', now()->subHours(3))
+                ->where('fecha_hora', '<=', now()->addDays(10)->endOfDay())
+                ->orderBy('fecha_hora')
+                ->limit(6)
+                ->get(),
         ]);
     }
 

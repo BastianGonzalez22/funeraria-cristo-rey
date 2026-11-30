@@ -45,6 +45,31 @@
 </div>
 @endif
 
+@if ($webpay->isNotEmpty())
+<div class="card" id="webpay">
+    <div class="card-header"><h2>Pagos en línea (Webpay)</h2><span class="meta">Últimas transacciones · los autorizados se registran solos como abono</span></div>
+    <div class="card-body p0 tabla-wrap">
+        <table class="tabla">
+            <thead><tr><th>Fecha</th><th>Familia</th><th>Contrato</th><th>Orden / autorización</th><th class="text-right">Monto</th><th>Estado</th><th></th></tr></thead>
+            <tbody>
+            @foreach ($webpay as $w)
+                <tr @if ($w->requiereRevision()) style="background:var(--warn-bg)" @endif>
+                    <td class="nowrap">{{ ($w->fecha_transaccion ?? $w->created_at)->format('d/m/Y H:i') }}</td>
+                    <td><x-familia :cliente="$w->contrato->solicitud->cliente" /></td>
+                    <td>{{ $w->contrato->numero }}</td>
+                    <td class="small">{{ $w->orden_compra }}@if ($w->codigo_autorizacion)<div class="xs muted">Aut. {{ $w->codigo_autorizacion }}{{ $w->tarjeta ? ' · **** '.$w->tarjeta : '' }}</div>@endif
+                        @if ($w->nota)<div class="xs muted">{{ $w->nota }}</div>@endif</td>
+                    <td class="text-right strong">{{ clp($w->monto) }}</td>
+                    <td><x-estado :valor="$w->estadoBadge()" :texto="$w->requiereRevision() ? 'Pagado · revisar' : $w->nombreEstado()" />@if ($w->ambiente === 'integracion')<div class="xs muted">prueba</div>@endif</td>
+                    <td>@if ($w->abono)<a href="{{ route('abonos.comprobante', $w->abono) }}" target="_blank" class="btn btn-outline btn-xs">{{ $w->abono->numero_comprobante }}</a>@endif</td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+    </div>
+</div>
+@endif
+
 <div class="card">
     <div class="tabs">
         @foreach (['vigentes' => 'Vigentes', 'pendientes' => 'Saldo pendiente', 'atrasados' => 'Atrasados', 'liquidados' => 'Liquidados', 'todos' => 'Todos'] as $k => $v)

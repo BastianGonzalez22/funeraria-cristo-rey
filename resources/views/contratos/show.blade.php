@@ -37,6 +37,7 @@
                     @forelse ($c->abonos as $a)
                         <tr>
                             <td>@if ($a->numero_comprobante)<a href="{{ route('abonos.comprobante', $a) }}" target="_blank">{{ $a->numero_comprobante }}</a>@else<span class="muted">—</span>@endif
+                                @if ($a->boleta && auth()->user()->puede('boletas'))<div class="xs"><a href="{{ route('boletas.pdf', $a->boleta) }}" target="_blank">Boleta N° {{ $a->boleta->folio }}</a></div>@endif
                                 @if ($a->adjunto_path)<div class="xs"><a href="{{ route('abonos.adjunto', $a) }}" target="_blank">ver adjunto</a></div>@endif</td>
                             <td>{{ fecha($a->fecha) }}</td>
                             <td>{{ $a->nombreMedio() }}<div class="xs muted">{{ $a->referencia }}</div></td>
