@@ -109,7 +109,10 @@ class UsuarioController extends Controller
             unset($d['password']);
         }
         if ($d['estado'] === 'activo') {
+            // Desbloquear: limpia el contador, el bloqueo temporal y la escala de bloqueos
             $d['intentos_fallidos'] = 0;
+            $d['bloqueado_hasta'] = null;
+            $d['bloqueos'] = 0;
         }
 
         $usuario->fill($d);

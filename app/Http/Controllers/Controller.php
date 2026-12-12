@@ -25,12 +25,24 @@ abstract class Controller
     }
 
     /**
-     * Descarga CSV con BOM y separador ";" para que Excel lo abra con tildes.
+     * Descarga una planilla Excel (.xlsx) con encabezados con formato, anchos automáticos,
+     * fechas y montos reconocidos por Excel. Si el servidor no tiene la extensión zip,
+     * se descarga como CSV (separador ";" y BOM para que Excel lea las tildes).
      * @param  array  $encabezados
      * @param  iterable  $filas  arreglos de valores
      */
-    protected function csv(string $nombre, array $encabezados, iterable $filas): \Symfony\Component\HttpFoundation\StreamedResponse
+    protected function csv(string $nombre, array $encabezados, iterable $filas, ?string $titulo = null): \Symfony\Component\HttpFoundation\Response
     {
+        if (\App\Support\Excel::disponible()) {
+            $excel = new \App\Support\Excel($titulo ?? $this->tituloExportacion($nombre), 'Funeraria Cristo Rey');
+            $excel->encabezado($encabezados);
+            foreach ($filas as $fila) {
+                $excel->fila($fila);
+            }
+
+            return $excel->descargar(preg_replace('/\.csv$/', '.xlsx', $nombre));
+        }
+
         return response()->streamDownload(function () use ($encabezados, $filas) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
@@ -40,6 +52,26 @@ abstract class Controller
             }
             fclose($out);
         }, $nombre, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /** Título legible a partir del nombre del archivo (p. ej. "abonos-2026-11.csv" → "Abonos y pagos · 2026-11"). */
+    protected function tituloExportacion(string $nombre): string
+    {
+        $base = preg_replace('/\.csv$/', '', $nombre);
+        $titulos = [
+            'inventario-urnas' => 'Inventario de urnas', 'libro-boletas' => 'Libro de boletas', 'solicitudes' => 'Solicitudes de servicio',
+            'calendario' => 'Calendario de servicios', 'abonos' => 'Abonos y pagos',
+        ];
+        foreach ($titulos as $prefijo => $titulo) {
+            if (str_starts_with($base, $prefijo)) {
+                $resto = trim(substr($base, strlen($prefijo)), '-');
+                $resto = preg_replace('/^(\d{4}-\d{2}-\d{2})-al-(\d{4}-\d{2}-\d{2})$/', '$1 al $2', $resto);
+
+                return $titulo.($resto !== '' && $resto !== 'todos' ? ' · '.$resto : '');
+            }
+        }
+
+        return ucfirst(str_replace('-', ' ', $base));
     }
 
     /**

@@ -3,7 +3,7 @@
 @section('subtitulo', 'Pagos recibidos, clientes que más compran, servicios, gastos y cobros · uso exclusivo del administrador')
 @section('acciones')
     @php $q = ['desde' => $desde->format('Y-m-d'), 'hasta' => $hasta->format('Y-m-d')]; @endphp
-    <a href="{{ route('reportes.exportar', $q) }}" class="btn btn-primary">Exportar (Excel/CSV)</a>
+    <a href="{{ route('reportes.exportar', $q) }}" class="btn btn-primary">Exportar (Excel)</a>
     <a href="{{ route('reportes.seremi', $q) }}" class="btn btn-outline">Nómina SEREMI</a>
 @endsection
 

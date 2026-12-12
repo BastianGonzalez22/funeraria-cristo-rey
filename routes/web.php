@@ -3,6 +3,7 @@
 use App\Http\Controllers\AbonoController;
 use App\Http\Controllers\AuditoriaController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\RecuperarClaveController;
 use App\Http\Controllers\Auth\RegistroController;
 use App\Http\Controllers\CalendarioController;
 use App\Http\Controllers\ClienteController;
@@ -62,6 +63,11 @@ Route::match(['get', 'post'], '/webpay/retorno', [WebpayController::class, 'reto
 Route::middleware('guest')->group(function () {
     Route::get('/ingresar', [LoginController::class, 'mostrar'])->name('login');
     Route::post('/ingresar', [LoginController::class, 'ingresar'])->middleware('throttle:10,1');
+    // ¿Olvidó su contraseña?
+    Route::get('/recuperar-clave', [RecuperarClaveController::class, 'solicitar'])->name('password.request');
+    Route::post('/recuperar-clave', [RecuperarClaveController::class, 'enviar'])->middleware('throttle:5,1')->name('password.email');
+    Route::get('/restablecer-clave/{token}', [RecuperarClaveController::class, 'formulario'])->name('password.reset');
+    Route::post('/restablecer-clave', [RecuperarClaveController::class, 'restablecer'])->middleware('throttle:5,1')->name('password.update');
     Route::get('/registro', [RegistroController::class, 'mostrar'])->name('registro');
     Route::post('/registro', [RegistroController::class, 'registrar'])->middleware('throttle:5,1');
 });

@@ -34,11 +34,14 @@
                         <label for="password">Contraseña</label>
                         <input id="password" class="input" type="password" name="password" required autocomplete="current-password">
                     </div>
-                    <label class="check mb-2"><input type="checkbox" name="recordar" value="1"> Mantener sesión iniciada</label>
+                    <div class="flex-between mb-2" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                        <label class="check"><input type="checkbox" name="recordar" value="1"> Mantener sesión iniciada</label>
+                        <a href="{{ route('password.request') }}" class="small">¿Olvidó su contraseña?</a>
+                    </div>
                     <button class="btn btn-primary" style="width:100%;justify-content:center;padding:11px" type="submit">Ingresar</button>
                 </form>
                 <p class="small mt-3">¿Es una familia y desea solicitar un servicio? <a href="{{ route('registro') }}" class="strong">Cree su cuenta</a></p>
-                <div class="roles-demo">Tras 5 intentos fallidos la cuenta se bloquea y el administrador debe desbloquearla.</div>
+                <div class="roles-demo">Tras 5 intentos fallidos la cuenta se bloquea 15 minutos; si se repite, 1 hora y luego hasta que el administrador la desbloquee.</div>
             </div>
         </div>
         <div class="small muted">Atención 24 horas · {{ config('funeraria.telefono') }}</div>

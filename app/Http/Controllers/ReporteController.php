@@ -10,7 +10,8 @@ use App\Services\AuditService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use App\Support\Excel;
+use Symfony\Component\HttpFoundation\Response;
 
 /** Reportes del administrador: servicios, gastos, cobros, boletas y SEREMI. */
 class ReporteController extends Controller
@@ -89,71 +90,69 @@ class ReporteController extends Controller
     }
 
     /** Exporta servicios, clientes, abonos, gastos y pagos recibidos del período en CSV (se abre en Excel). */
-    public function exportar(Request $request): StreamedResponse
+    public function exportar(Request $request): Response
     {
         [$desde, $hasta] = $this->rango($request);
         $periodo = $desde->format('d/m/Y').' al '.$hasta->format('d/m/Y');
 
         return $this->csvSecciones("reporte-{$desde->format('Y-m-d')}-al-{$hasta->format('Y-m-d')}.csv", function ($out) use ($desde, $hasta, $periodo) {
-            fputcsv($out, ['SERVICIOS DEL '.$periodo], ';');
-            fputcsv($out, ['Código', 'Fecha', 'Familia', 'Servicio', 'Urna', 'Estado', 'Contrato', 'Total', 'Abonado', 'Saldo'], ';');
+            $out->agregar(['SERVICIOS DEL '.$periodo]);
+            $out->agregar(['Código', 'Fecha', 'Familia', 'Servicio', 'Urna', 'Estado', 'Contrato', 'Total', 'Abonado', 'Saldo']);
             Solicitud::with(['cliente', 'urna', 'contrato'])->whereBetween('fecha_hora', [$desde, $hasta])->orderBy('fecha_hora')->each(function ($s) use ($out) {
-                fputcsv($out, [
+                $out->agregar([
                     $s->codigo(), $s->fecha_hora->format('d/m/Y H:i'), $s->cliente->nombre_familia, $s->nombreServicio(),
                     $s->urna?->codigo, $s->nombreEstado(), $s->contrato?->numero,
                     $s->contrato?->monto_total, $s->contrato?->totalAbonado(), $s->contrato?->saldo_pendiente,
-                ], ';');
+                ]);
             });
-            fputcsv($out, [], ';');
-            fputcsv($out, ['CLIENTES QUE MÁS COMPRAN'], ';');
-            fputcsv($out, ['N°', 'Familia', 'Contratante', 'Contratos', 'Total comprado', 'Total pagado', 'Saldo'], ';');
+            $out->agregar([]);
+            $out->agregar(['CLIENTES QUE MÁS COMPRAN']);
+            $out->agregar(['N°', 'Familia', 'Contratante', 'Contratos', 'Total comprado', 'Total pagado', 'Saldo']);
             $contratos = Contrato::with(['solicitud.cliente', 'abonosValidos'])->whereBetween('created_at', [$desde, $hasta])->get();
             foreach ($this->clientesQueMasCompran($contratos)->values() as $i => $c) {
-                fputcsv($out, [$i + 1, $c['familia'], $c['contratante'], $c['contratos'], $c['total'], $c['pagado'], $c['saldo']], ';');
+                $out->agregar([$i + 1, $c['familia'], $c['contratante'], $c['contratos'], $c['total'], $c['pagado'], $c['saldo']]);
             }
-            fputcsv($out, [], ';');
-            fputcsv($out, ['ABONOS / BOLETAS'], ';');
-            fputcsv($out, ['Comprobante', 'Fecha', 'Contrato', 'Familia', 'Medio', 'Monto', 'Estado'], ';');
+            $out->agregar([]);
+            $out->agregar(['ABONOS / BOLETAS']);
+            $out->agregar(['Comprobante', 'Fecha', 'Contrato', 'Familia', 'Medio', 'Monto', 'Estado']);
             Abono::with('contrato.solicitud.cliente')->whereBetween('fecha', [$desde, $hasta])->orderBy('fecha')->each(function ($a) use ($out) {
-                fputcsv($out, [$a->numero_comprobante, $a->fecha->format('d/m/Y'), $a->contrato->numero, $a->contrato->solicitud->cliente->nombre_familia, $a->nombreMedio(), $a->monto, $a->estado], ';');
+                $out->agregar([$a->numero_comprobante, $a->fecha->format('d/m/Y'), $a->contrato->numero, $a->contrato->solicitud->cliente->nombre_familia, $a->nombreMedio(), $a->monto, $a->estado]);
             });
-            fputcsv($out, [], ';');
-            fputcsv($out, ['GASTOS'], ';');
-            fputcsv($out, ['Fecha', 'Concepto', 'Categoría', 'Monto'], ';');
+            $out->agregar([]);
+            $out->agregar(['GASTOS']);
+            $out->agregar(['Fecha', 'Concepto', 'Categoría', 'Monto']);
             Gasto::whereBetween('fecha', [$desde, $hasta])->orderBy('fecha')->each(function ($g) use ($out) {
-                fputcsv($out, [$g->fecha->format('d/m/Y'), $g->concepto, etiqueta('categorias_gasto', $g->categoria), $g->monto], ';');
+                $out->agregar([$g->fecha->format('d/m/Y'), $g->concepto, etiqueta('categorias_gasto', $g->categoria), $g->monto]);
             });
-        });
+        }, 'Reporte del período', 'Período: '.$periodo);
     }
 
     /** Registro de pagos recibidos: quién le ha pagado a la funeraria (Excel/CSV). */
-    public function pagosExportar(Request $request): StreamedResponse
+    public function pagosExportar(Request $request): Response
     {
         [$desde, $hasta] = $this->rango($request);
         AuditService::registrar('reporte_pagos', 'Exportación del registro de pagos recibidos del '.$desde->format('d/m/Y').' al '.$hasta->format('d/m/Y'));
 
         return $this->csvSecciones("pagos-recibidos-{$desde->format('Y-m-d')}-al-{$hasta->format('Y-m-d')}.csv", function ($out) use ($desde, $hasta) {
             $resumen = $this->pagosRecibidos($desde, $hasta);
-            fputcsv($out, ['REGISTRO DE PAGOS RECIBIDOS DEL '.$desde->format('d/m/Y').' AL '.$hasta->format('d/m/Y')], ';');
-            fputcsv($out, [], ';');
-            fputcsv($out, ['QUIÉN HA PAGADO (resumen por familia)'], ';');
-            fputcsv($out, ['N°', 'Familia', 'Pagado por (contratante)', 'RUT', 'Teléfono', 'N° de pagos', 'Total pagado', 'Medios de pago', 'Último pago', 'Saldo actual'], ';');
+            $out->agregar(['QUIÉN HA PAGADO (resumen por familia)']);
+            $out->agregar(['N°', 'Familia', 'Pagado por (contratante)', 'RUT', 'Teléfono', 'N° de pagos', 'Total pagado', 'Medios de pago', 'Último pago', 'Saldo actual']);
             foreach ($resumen->values() as $i => $p) {
-                fputcsv($out, [$i + 1, $p['familia'], $p['contratante'], $p['rut'], $p['telefono'], $p['n'], $p['total'], $p['medios'], $p['ultimo'], $p['saldo']], ';');
+                $out->agregar([$i + 1, $p['familia'], $p['contratante'], $p['rut'], $p['telefono'], $p['n'], $p['total'], $p['medios'], $p['ultimo'], $p['saldo']]);
             }
-            fputcsv($out, ['', 'TOTAL', '', '', '', $resumen->sum('n'), $resumen->sum('total')], ';');
-            fputcsv($out, [], ';');
-            fputcsv($out, ['DETALLE DE CADA PAGO'], ';');
-            fputcsv($out, ['Fecha', 'Comprobante', 'Familia', 'Pagado por', 'Contrato', 'Fallecido', 'Medio', 'N° operación / autorización', 'Monto', 'Recibido por'], ';');
+            $out->agregar(['', 'TOTAL', '', '', '', $resumen->sum('n'), $resumen->sum('total')]);
+            $out->agregar([]);
+            $out->agregar(['DETALLE DE CADA PAGO']);
+            $out->agregar(['Fecha', 'Comprobante', 'Familia', 'Pagado por', 'Contrato', 'Fallecido', 'Medio', 'N° operación / autorización', 'Monto', 'Recibido por']);
             foreach ($this->abonosRecibidos($desde, $hasta) as $a) {
                 $cli = $a->contrato->solicitud->cliente;
-                fputcsv($out, [
+                $out->agregar([
                     $a->fecha->format('d/m/Y'), $a->numero_comprobante, $cli->nombre_familia, $cli->nombre_contratante,
                     $a->contrato->numero, $a->contrato->solicitud->nombre_fallecido, $a->nombreMedio(), $a->referencia, $a->monto,
                     $a->esWebpay() ? 'Webpay (Transbank)' : ($a->confirmadoPor ?? $a->usuario)?->nombre,
-                ], ';');
+                ]);
             }
-        });
+        }, 'Registro de pagos recibidos', 'Del '.$desde->format('d/m/Y').' al '.$hasta->format('d/m/Y'));
     }
 
     /** Registro de pagos recibidos en PDF. */
@@ -172,25 +171,25 @@ class ReporteController extends Controller
     }
 
     /** Nómina mensual de fallecidos para la SEREMI de Salud / Registro Civil. */
-    public function seremi(Request $request): StreamedResponse
+    public function seremi(Request $request): Response
     {
         [$desde, $hasta] = $this->rango($request);
         AuditService::registrar('nomina_seremi', 'Exportación de nómina SEREMI del '.$desde->format('d/m/Y').' al '.$hasta->format('d/m/Y'));
 
         return $this->csvSecciones("nomina-seremi-{$desde->format('Y-m-d')}-al-{$hasta->format('Y-m-d')}.csv", function ($out) use ($desde, $hasta) {
-            fputcsv($out, ['N°', 'Nombre del fallecido', 'RUT', 'Fecha defunción', 'Fecha servicio', 'Contrato', 'Destino final', 'Cementerio / crematorio', 'Comuna destino', 'Traslado fuera de comuna', 'Permiso sanitario'], ';');
+            $out->agregar(['N°', 'Nombre del fallecido', 'RUT', 'Fecha defunción', 'Fecha servicio', 'Contrato', 'Destino final', 'Cementerio / crematorio', 'Comuna destino', 'Traslado fuera de comuna', 'Permiso sanitario']);
             $i = 1;
             Solicitud::with('contrato')->whereIn('estado', ['aprobada', 'finalizada'])
                 ->whereBetween('fecha_hora', [$desde, $hasta])->orderBy('fecha_hora')
                 ->each(function ($s) use ($out, &$i) {
-                    fputcsv($out, [
+                    $out->agregar([
                         $i++, $s->nombre_fallecido, $s->rutFallecidoFormateado(), $s->fecha_defuncion?->format('d/m/Y'),
                         $s->fecha_hora->format('d/m/Y'), $s->contrato?->numero, etiqueta('destinos', $s->destino_final),
                         $s->cementerio_crematorio, $s->comuna_destino, $s->fuera_comuna ? 'Sí' : 'No',
                         etiqueta('estados_permiso', $s->permiso_sanitario),
-                    ], ';');
+                    ]);
                 });
-        });
+        }, 'Nómina de fallecidos (SEREMI de Salud)', 'Del '.$desde->format('d/m/Y').' al '.$hasta->format('d/m/Y'));
     }
 
     /** Período del reporte: desde/hasta; acepta también el antiguo ?mes=AAAA-MM. Por defecto, el mes en curso. */
@@ -276,12 +275,31 @@ class ReporteController extends Controller
             ->sortByDesc('total');
     }
 
-    private function csvSecciones(string $nombre, callable $escribir): StreamedResponse
+    /**
+     * Reporte por secciones en Excel (.xlsx). El callback recibe un objeto con agregar(array):
+     * una fila de una celda es un título de sección, la siguiente es el encabezado y luego los datos.
+     * Sin la extensión zip, se entrega como CSV.
+     */
+    private function csvSecciones(string $nombre, callable $escribir, string $titulo = 'Reporte', ?string $subtitulo = null): Response
     {
+        if (Excel::disponible()) {
+            $excel = new Excel($titulo, $subtitulo ?? 'Funeraria Cristo Rey');
+            $escribir($excel);
+
+            return $excel->descargar(preg_replace('/\.csv$/', '.xlsx', $nombre));
+        }
+
         return response()->streamDownload(function () use ($escribir) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF"); // BOM para que Excel lea tildes
-            $escribir($out);
+            $escribir(new class($out) {
+                public function __construct(private $out) {}
+
+                public function agregar(array $fila): void
+                {
+                    fputcsv($this->out, $fila, ';');
+                }
+            });
             fclose($out);
         }, $nombre, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }

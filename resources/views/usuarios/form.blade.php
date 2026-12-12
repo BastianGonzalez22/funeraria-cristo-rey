@@ -31,7 +31,8 @@
                                 <option value="{{ $k }}" @selected(old('estado', $usuario->estado) === $k)>{{ $v }}</option>
                             @endforeach
                         </select>
-                        @if ($usuario->estado === 'bloqueado')<div class="ayuda">Bloqueado por intentos fallidos. Cambie a “Activo” para desbloquear.</div>@endif</div>
+                        @if ($usuario->estado === 'bloqueado')<div class="ayuda">Bloqueado de forma permanente tras 3 bloqueos por intentos fallidos. Cambie a “Activo” para desbloquear.</div>@endif
+                        @if ($usuario->estado === 'activo' && $usuario->bloqueado_hasta?->isFuture())<div class="ayuda">Bloqueo temporal hasta las {{ $usuario->bloqueado_hasta->format('H:i') }} por intentos fallidos. Al guardar con estado “Activo” se desbloquea de inmediato.</div>@endif</div>
                 </div>
                 <div class="form-acciones"><button class="btn btn-primary">Guardar</button></div>
             </form>

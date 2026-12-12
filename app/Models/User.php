@@ -14,11 +14,11 @@ class User extends Authenticatable
 
     protected $table = 'usuarios';
 
-    protected $attributes = ['estado' => 'activo', 'intentos_fallidos' => 0];
+    protected $attributes = ['estado' => 'activo', 'intentos_fallidos' => 0, 'bloqueos' => 0];
 
     protected $fillable = [
         'rol_id', 'nombre', 'email', 'telefono', 'password', 'estado',
-        'intentos_fallidos', 'ultimo_acceso_at',
+        'intentos_fallidos', 'bloqueado_hasta', 'bloqueos', 'ultimo_acceso_at',
     ];
 
     protected $hidden = ['password', 'remember_token'];
@@ -28,6 +28,7 @@ class User extends Authenticatable
         return [
             'password' => 'hashed',
             'ultimo_acceso_at' => 'datetime',
+            'bloqueado_hasta' => 'datetime',
         ];
     }
 

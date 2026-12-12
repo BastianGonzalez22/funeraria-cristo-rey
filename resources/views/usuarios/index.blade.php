@@ -124,7 +124,8 @@
                     <tr>
                         <td><span class="strong">{{ $usr->nombre }}</span><div class="xs muted">{{ $usr->email }}</div></td>
                         <td>{{ ucfirst($usr->nombreRol()) }}<div class="xs muted">{{ $usr->nivelAcceso() }}</div></td>
-                        <td><x-estado :valor="$usr->estado" /></td>
+                        <td><x-estado :valor="$usr->estado" />
+                            @if ($usr->estado === 'activo' && $usr->bloqueado_hasta?->isFuture())<div class="xs muted">Bloqueo temporal hasta {{ $usr->bloqueado_hasta->format('H:i') }}</div>@endif</td>
                         @can('administrar-usuarios')
                             <td class="nowrap">
                                 <a href="{{ route('usuarios.edit', $usr) }}" class="btn btn-outline btn-xs">Editar</a>
