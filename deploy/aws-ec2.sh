@@ -57,6 +57,9 @@ actualizar_ip() {
     local ip
     ip=$(ip_publica)
     [ -n "$ip" ] || { echo "No se pudo obtener la IP pública."; exit 1; }
+    if grep -q '^APP_URL=https://' "$APP_DIR/.env"; then
+        echo "El sitio usa HTTPS con dominio; APP_URL no se cambia."; exit 0
+    fi
     poner_env APP_URL "http://$ip"
     cachear
     systemctl reload apache2
@@ -187,9 +190,19 @@ cachear
 
 # --- 7. Apache ---
 paso "Configurando Apache"
+# Si APP_URL usa un dominio con certificado de Let's Encrypt, se conserva HTTPS.
+DOMINIO=$(grep '^APP_URL=' "$APP_DIR/.env" | sed -E 's#^APP_URL=https?://##; s#[/:].*##')
+REDIRIGIR=""
+if [ -n "$DOMINIO" ] && [ -d "/etc/letsencrypt/live/$DOMINIO" ]; then
+    REDIRIGIR="    RewriteEngine On
+    RewriteRule ^ https://$DOMINIO%{REQUEST_URI} [END,NE,R=permanent]"
+else
+    DOMINIO=funeraria
+fi
 cat > /etc/apache2/sites-available/funeraria.conf <<APACHE
 <VirtualHost *:80>
-    ServerName funeraria
+    ServerName $DOMINIO
+$REDIRIGIR
     DocumentRoot $APP_DIR/public
 
     <Directory $APP_DIR/public>
