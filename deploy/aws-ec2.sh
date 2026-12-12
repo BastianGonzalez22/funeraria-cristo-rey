@@ -64,9 +64,9 @@ actualizar_ip() {
 }
 
 if [ -f "$APP_DIR/.env" ] && ! grep -qE '^DB_HOST=(127\.0\.0\.1|localhost)$' "$APP_DIR/.env"; then
-    echo "Esta instancia usa la arquitectura en 3 capas (la base de datos está en otra instancia)."
-    echo "Para actualizar use: sudo bash deploy/3-capas/2-backend.sh"
-    exit 1
+    # Base de datos externa (Amazon RDS): se actualiza el código y las migraciones se aplican en RDS.
+    # El .env no se toca, así que la conexión a RDS se mantiene.
+    echo "Base de datos externa: $(grep '^DB_HOST=' "$APP_DIR/.env" | cut -d= -f2)"
 fi
 
 if [ "${1:-}" = "ip" ]; then
