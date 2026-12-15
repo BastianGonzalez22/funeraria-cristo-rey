@@ -63,6 +63,9 @@
                         <input class="input" name="lugar_velatorio" value="{{ old('lugar_velatorio', $solicitud->lugar_velatorio) }}" placeholder="Domicilio o capilla"></div>
                     <div class="campo"><label>Cementerio o crematorio</label>
                         @include('partials.campo-destino', ['solicitud' => $solicitud])</div>
+                    <div class="campo"><label>Misa / ceremonia (lugar)</label>
+                        <input class="input" name="misa_lugar" value="{{ old('misa_lugar', $solicitud->misa_lugar) }}" placeholder="Ej.: Parroquia San Francisco, Temuco">
+                        <div class="ayuda">Iglesia o capilla, con su comuna. Aparece en la tarjeta y en la página del servicio.</div>@error('misa_lugar')<div class="error">{{ $message }}</div>@enderror</div>
                     <div class="campo"><label>Misa / ceremonia (hora)</label>
                         <input class="input" type="datetime-local" name="misa_hora" value="{{ old('misa_hora', $dt($solicitud->misa_hora)) }}">
                         <div class="ayuda">Dentro de los 3 días del servicio.</div>@error('misa_hora')<div class="error">{{ $message }}</div>@enderror</div>
