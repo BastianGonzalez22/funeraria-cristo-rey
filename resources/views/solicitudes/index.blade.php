@@ -82,8 +82,8 @@
                     <tr>
                         <td><x-familia :cliente="$s->cliente" :url="route('solicitudes.show', $s)" />
                             @if ($s->fuera_comuna)<div class="xs muted">Fuera de la comuna: {{ $s->comuna_destino ?: 's/i' }}</div>@endif</td>
-                        <td><x-estado :valor="$s->permiso_traslado" /></td>
-                        <td><x-estado :valor="$s->permiso_sanitario" /></td>
+                        <td><x-estado :valor="$s->permiso_traslado" :texto="etiqueta('estados_permiso', $s->permiso_traslado)" /></td>
+                        <td><x-estado :valor="$s->permiso_sanitario" :texto="etiqueta('estados_permiso', $s->permiso_sanitario)" /></td>
                         <td class="nowrap">{{ fecha($s->fecha_hora, 'd M, H:i') }}</td>
                     </tr>
                 @empty
