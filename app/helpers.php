@@ -58,10 +58,34 @@ if (! function_exists('whatsapp_url')) {
     }
 }
 
+if (! function_exists('direccion_mapa')) {
+    /**
+     * Prepara una dirección para Google Maps.
+     * - Si menciona a la funeraria (por ejemplo "Sala San José, Funeraria Cristo Rey"),
+     *   usa la dirección real de la funeraria: Google podría confundirla con otro
+     *   negocio del mismo nombre en otra ciudad.
+     * - Si no indica comuna, agrega la ciudad por defecto (Temuco).
+     */
+    function direccion_mapa(?string $direccion): string
+    {
+        $d = trim((string) $direccion);
+        $ciudad = config('funeraria.ciudad_mapa', 'Temuco, La Araucanía, Chile');
+        if ($d === '' || stripos($d, (string) config('funeraria.nombre')) !== false) {
+            $d = (string) config('funeraria.direccion');
+        }
+        $comunas = 'temuco|padre las casas|labranza|araucan|chile|villarrica|puc[oó]n|lautaro|nueva imperial|freire|gorbea|pitrufqu[eé]n|vilc[uú]n|cunco|carahue|angol|victoria|loncoche|galvarino|perquenco|curacaut[ií]n|traigu[eé]n|collipulli|tolt[eé]n|teodoro schmidt|saavedra|melipeuco|curarrehue|lonquimay';
+        if (! preg_match('/'.$comunas.'/iu', $d)) {
+            $d .= ', '.$ciudad;
+        }
+
+        return $d;
+    }
+}
+
 if (! function_exists('mapa_url')) {
     function mapa_url(?string $direccion): string
     {
-        return 'https://www.google.com/maps/search/?api=1&query='.rawurlencode((string) $direccion);
+        return 'https://www.google.com/maps/search/?api=1&query='.rawurlencode(direccion_mapa($direccion));
     }
 }
 
@@ -69,7 +93,9 @@ if (! function_exists('ruta_url')) {
     /** Enlace a Google Maps con la ruta completa: salida → paradas → destino. */
     function ruta_url(?string $origen, ?string $destino, array $paradas = []): string
     {
-        $paradas = array_values(array_filter($paradas));
+        $paradas = array_values(array_map('direccion_mapa', array_filter($paradas)));
+        $origen = $origen ? direccion_mapa($origen) : null;
+        $destino = $destino ? direccion_mapa($destino) : null;
         $params = ['api' => 1, 'travelmode' => 'driving'];
         if ($origen) {
             $params['origin'] = $origen;
@@ -87,6 +113,6 @@ if (! function_exists('mapa_embed')) {
     /** Mapa incrustable sin clave de API. */
     function mapa_embed(?string $direccion): string
     {
-        return 'https://maps.google.com/maps?q='.rawurlencode((string) $direccion).'&z=15&output=embed';
+        return 'https://maps.google.com/maps?q='.rawurlencode(direccion_mapa($direccion)).'&z=15&output=embed';
     }
 }

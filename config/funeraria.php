@@ -16,6 +16,8 @@ return [
     'whatsapp' => env('FUNERARIA_WHATSAPP', '56912345678'),
     'email' => env('FUNERARIA_EMAIL', 'contacto@funerariacristorey.cl'),
     'direccion' => env('FUNERARIA_DIRECCION', 'Temuco, Región de La Araucanía'),
+    // Ciudad que se agrega en Google Maps a las direcciones que no indican comuna.
+    'ciudad_mapa' => env('FUNERARIA_CIUDAD_MAPA', 'Temuco, La Araucanía, Chile'),
 
     // Bodega: capacidad física y reposición habitual al llegar a 5 unidades.
     'bodega_capacidad' => (int) env('BODEGA_CAPACIDAD', 60),
