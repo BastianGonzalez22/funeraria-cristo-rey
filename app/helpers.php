@@ -71,7 +71,10 @@ if (! function_exists('direccion_mapa')) {
         $d = trim((string) $direccion);
         $ciudad = config('funeraria.ciudad_mapa', 'Temuco, La Araucanía, Chile');
         if ($d === '' || stripos($d, (string) config('funeraria.nombre')) !== false) {
-            $d = (string) config('funeraria.direccion');
+            // Sala de una sucursal: "Sala X, Funeraria Cristo Rey (dirección de la sucursal)".
+            // Se usa la dirección de la sucursal si no es solo "Temuco…"; si no, la de la casa matriz.
+            $suc = preg_match('/\(([^)]+)\)\s*$/u', $d, $m) ? trim($m[1]) : '';
+            $d = ($suc !== '' && ! preg_match('/^temuco\b/iu', $suc)) ? $suc : (string) config('funeraria.direccion');
         }
         $comunas = 'temuco|padre las casas|labranza|araucan|chile|villarrica|puc[oó]n|lautaro|nueva imperial|freire|gorbea|pitrufqu[eé]n|vilc[uú]n|cunco|carahue|angol|victoria|loncoche|galvarino|perquenco|curacaut[ií]n|traigu[eé]n|collipulli|tolt[eé]n|teodoro schmidt|saavedra|melipeuco|curarrehue|lonquimay';
         if (! preg_match('/'.$comunas.'/iu', $d)) {
