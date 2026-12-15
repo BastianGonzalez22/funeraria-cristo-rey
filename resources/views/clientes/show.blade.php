@@ -19,7 +19,15 @@
             <div class="dato"><div class="k">Medio de contacto</div><div class="v">{{ etiqueta('medios_contacto', $cliente->medio_contacto) }}</div></div>
             <div class="dato"><div class="k">Convenio</div><div class="v">{{ $cliente->convenio?->institucion ?? 'Sin convenio' }}</div></div>
             <div class="dato"><div class="k">Urna preferida</div><div class="v">{{ $cliente->urnaPreferida ? $cliente->urnaPreferida->codigo.' '.$cliente->urnaPreferida->modelo : '—' }}</div></div>
-            <div class="dato"><div class="k">Portal</div><div class="v">{{ $cliente->usuario ? 'Con cuenta ('.$cliente->usuario->email.')' : 'Sin cuenta' }}</div></div>
+            <div class="dato"><div class="k">Portal</div><div class="v">
+                @if ($u = $cliente->usuario)
+                    Con cuenta ({{ $u->email }}) <x-estado :valor="$u->estado" />
+                    @if ($u->estado === 'activo' && $u->bloqueado_hasta?->isFuture())<div class="xs muted">Bloqueo temporal hasta {{ $u->bloqueado_hasta->format('H:i') }}</div>@endif
+                    @if (auth()->user()->puede('roles'))<div><a class="small" href="{{ route('usuarios.edit', $u) }}">{{ $u->estado === 'bloqueado' || $u->bloqueado_hasta?->isFuture() ? 'Desbloquear cuenta' : 'Gestionar cuenta' }}</a></div>@endif
+                @else
+                    Sin cuenta
+                @endif
+            </div></div>
         </div>
         <div class="totales">
             <div><div class="k">Total contratado</div><div class="v">{{ clp($resumen['total']) }}</div></div>
