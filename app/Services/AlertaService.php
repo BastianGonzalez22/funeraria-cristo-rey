@@ -132,4 +132,78 @@ class AlertaService
 
         return $alertas;
     }
+
+    /**
+     * Notificaciones de la campanita del panel (visible en todas las pantallas).
+     * Son de estado: desaparecen solas cuando el problema se resuelve
+     * (cuenta desbloqueada, abono confirmado, solicitud evaluada, etc.).
+     *
+     * @return array<int, array{icono:string, texto:string, detalle:?string, url:string, nivel:string}>
+     */
+    public function campana(User $u): array
+    {
+        $items = [];
+
+        // Cuentas bloqueadas (posible ataque de fuerza bruta): solo quien administra usuarios.
+        if ($u->puede('roles')) {
+            $bloqueados = User::with(['rol', 'cliente'])
+                ->where(fn ($q) => $q->where('estado', 'bloqueado')->orWhere('bloqueado_hasta', '>', now()))
+                ->orderByDesc('updated_at')->limit(10)->get();
+            foreach ($bloqueados as $b) {
+                $permanente = $b->estado === 'bloqueado';
+                $quien = $b->cliente ? $b->cliente->nombre_familia : $b->nombre;
+                $items[] = [
+                    'icono' => '🔒',
+                    'texto' => ($permanente ? 'Cuenta bloqueada: ' : 'Bloqueo temporal: ').$quien,
+                    'detalle' => $b->email.' · '.($permanente ? 'permanente, requiere desbloqueo' : 'hasta las '.$b->bloqueado_hasta->format('H:i')),
+                    'url' => $b->cliente ? route('clientes.show', $b->cliente) : route('usuarios.edit', $b),
+                    'nivel' => $permanente ? 'peligro' : 'aviso',
+                ];
+            }
+        }
+
+        if ($u->puede('finanzas')) {
+            $pend = \App\Models\Abono::where('estado', 'pendiente')->count();
+            if ($pend) {
+                $items[] = ['icono' => '💳', 'texto' => "{$pend} transferencia(s) por confirmar", 'detalle' => 'Informadas por las familias desde el portal',
+                    'url' => route('abonos.index').'#por-confirmar', 'nivel' => 'peligro'];
+            }
+            $atr = Contrato::atrasados()->count();
+            if ($atr) {
+                $items[] = ['icono' => '⏰', 'texto' => "{$atr} contrato(s) con pago atrasado", 'detalle' => 'Saldo vencido sin abonos',
+                    'url' => route('abonos.index'), 'nivel' => 'aviso'];
+            }
+        }
+
+        if ($u->puede('solicitudes')) {
+            $rev = Solicitud::where('estado', 'en_revision')->count();
+            if ($rev) {
+                $items[] = ['icono' => '📝', 'texto' => "{$rev} solicitud(es) nueva(s) en revisión", 'detalle' => 'Esperan aprobación, observación o rechazo',
+                    'url' => route('solicitudes.index', ['estado' => 'en_revision']), 'nivel' => 'info'];
+            }
+            $perm = $this->permisosPendientes()->count();
+            if ($perm) {
+                $items[] = ['icono' => '📄', 'texto' => "{$perm} servicio(s) con permisos por gestionar", 'detalle' => 'Traslado o sanitario SEREMI',
+                    'url' => route('solicitudes.index'), 'nivel' => 'info'];
+            }
+        }
+
+        if ($u->puede('stock', 'urnas', 'reposicion')) {
+            $bajo = $this->stockBajo()->count();
+            if ($bajo) {
+                $items[] = ['icono' => '📦', 'texto' => "Stock bajo en {$bajo} modelo(s) de urna", 'detalle' => 'En el mínimo o bajo él',
+                    'url' => $u->puede('reposicion') ? route('reposicion.index') : route('urnas.index'), 'nivel' => 'aviso'];
+            }
+        }
+
+        if ($u->puede('web')) {
+            $msj = MensajeContacto::where('atendido', false)->count();
+            if ($msj) {
+                $items[] = ['icono' => '✉️', 'texto' => "{$msj} mensaje(s) del sitio web sin atender", 'detalle' => null,
+                    'url' => route('web.index'), 'nivel' => 'info'];
+            }
+        }
+
+        return $items;
+    }
 }

@@ -48,7 +48,8 @@
                 @php $ult = $f->solicitudes->first(); $c = $ult?->contrato; @endphp
                 <a href="{{ route('usuarios.index', array_merge(request()->query(), ['familia' => $f->id])) }}" class="{{ $seleccionada?->id === $f->id ? 'activo' : '' }}"
                    data-buscar="{{ $f->nombre_familia }} {{ $f->nombre_contratante }} {{ $f->telefono }}">
-                    <div><div class="n">{{ $f->nombre_familia }}</div><div class="s">{{ $f->nombre_contratante }} · {{ $f->rutEnmascarado() }}</div></div>
+                    @php $bloq = $f->usuario && ($f->usuario->estado === 'bloqueado' || $f->usuario->bloqueado_hasta?->isFuture()); @endphp
+                    <div><div class="n">{{ $f->nombre_familia }}@if ($bloq)<span class="punto-bloqueo" title="Cuenta del portal bloqueada"></span>@endif</div><div class="s">{{ $f->nombre_contratante }} · {{ $f->rutEnmascarado() }}</div></div>
                     @if ($c)<x-estado :valor="$c->estado === 'liquidado' ? 'pagado' : $c->estadoPago()" />@else<x-estado valor="sin_contrato" />@endif
                 </a>
             @empty
@@ -62,6 +63,13 @@
         @if ($seleccionada)
             @php $r = $seleccionada->resumenPagos(); $ult = $seleccionada->solicitudes->first(); @endphp
             <div class="card-header"><div><h2>{{ $seleccionada->nombre_familia }}</h2><div class="small muted">{{ $seleccionada->nombre_contratante }}</div></div><x-estado :valor="$r['estado']" /></div>
+            @php $cu = $seleccionada->usuario; @endphp
+            @if ($cu && ($cu->estado === 'bloqueado' || $cu->bloqueado_hasta?->isFuture()))
+                <div class="alerta-bloqueo"><span class="punto-bloqueo"></span>
+                    <span>Cuenta del portal ({{ $cu->email }}) {{ $cu->estado === 'bloqueado' ? 'bloqueada de forma permanente' : 'con bloqueo temporal hasta las '.$cu->bloqueado_hasta->format('H:i') }}.</span>
+                    @if (auth()->user()->puede('roles'))<a class="btn btn-outline btn-xs" href="{{ route('usuarios.edit', $cu) }}">Desbloquear</a>@endif
+                </div>
+            @endif
             <div class="card-body">
                 <div class="ficha">
                     <div class="dato"><div class="k">Contratante</div><div class="v">{{ $seleccionada->nombre_contratante }}</div></div>

@@ -2,6 +2,13 @@
 (function () {
     'use strict';
 
+    // Campanita: cerrar al hacer clic fuera o con Escape
+    var campana = document.querySelector('[data-campana]');
+    if (campana) {
+        document.addEventListener('click', function (e) { if (campana.open && !campana.contains(e.target)) { campana.open = false; } });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { campana.open = false; } });
+    }
+
     // Menú lateral en móvil
     document.querySelectorAll('[data-toggle-menu]').forEach(function (b) {
         b.addEventListener('click', function () {

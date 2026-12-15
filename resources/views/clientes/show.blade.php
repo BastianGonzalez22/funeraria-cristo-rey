@@ -20,10 +20,10 @@
             <div class="dato"><div class="k">Convenio</div><div class="v">{{ $cliente->convenio?->institucion ?? 'Sin convenio' }}</div></div>
             <div class="dato"><div class="k">Urna preferida</div><div class="v">{{ $cliente->urnaPreferida ? $cliente->urnaPreferida->codigo.' '.$cliente->urnaPreferida->modelo : '—' }}</div></div>
             <div class="dato"><div class="k">Portal</div><div class="v">
-                @if ($u = $cliente->usuario)
-                    Con cuenta ({{ $u->email }}) <x-estado :valor="$u->estado" />
-                    @if ($u->estado === 'activo' && $u->bloqueado_hasta?->isFuture())<div class="xs muted">Bloqueo temporal hasta {{ $u->bloqueado_hasta->format('H:i') }}</div>@endif
-                    @if (auth()->user()->puede('roles'))<div><a class="small" href="{{ route('usuarios.edit', $u) }}">{{ $u->estado === 'bloqueado' || $u->bloqueado_hasta?->isFuture() ? 'Desbloquear cuenta' : 'Gestionar cuenta' }}</a></div>@endif
+                @if ($cuenta = $cliente->usuario)
+                    Con cuenta ({{ $cuenta->email }}) <x-estado :valor="$cuenta->estado" />
+                    @if ($cuenta->estado === 'activo' && $cuenta->bloqueado_hasta?->isFuture())<div class="xs muted">Bloqueo temporal hasta {{ $cuenta->bloqueado_hasta->format('H:i') }}</div>@endif
+                    @if (auth()->user()->puede('roles'))<div><a class="small" href="{{ route('usuarios.edit', $cuenta) }}">{{ $cuenta->estado === 'bloqueado' || $cuenta->bloqueado_hasta?->isFuture() ? 'Desbloquear cuenta' : 'Gestionar cuenta' }}</a></div>@endif
                 @else
                     Sin cuenta
                 @endif

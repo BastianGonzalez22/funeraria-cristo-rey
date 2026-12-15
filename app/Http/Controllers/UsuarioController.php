@@ -21,7 +21,7 @@ class UsuarioController extends Controller
     {
         $nombre = $request->query('nombre');
         $rut = $request->query('rut');
-        $familias = Cliente::with(['solicitudes' => fn ($s) => $s->latest('fecha_hora'), 'solicitudes.contrato'])
+        $familias = Cliente::with(['usuario', 'solicitudes' => fn ($s) => $s->latest('fecha_hora'), 'solicitudes.contrato'])
             ->filtrarNombreRut($nombre, $rut)
             ->when($request->query('estado_familia') === 'activas', fn ($q) => $q->whereHas('solicitudes', fn ($s) => $s->activas()))
             ->orderByDesc('updated_at')

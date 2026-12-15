@@ -88,7 +88,30 @@
                     @hasSection('subtitulo')<p>@yield('subtitulo')</p>@endif
                 </div>
             </div>
-            <div class="acciones flex flex-wrap">@yield('acciones')</div>
+            @php
+                $campana = app(\App\Services\AlertaService::class)->campana($u);
+                $nCampana = count($campana);
+            @endphp
+            <div class="topbar-der">
+                <div class="acciones flex flex-wrap">@yield('acciones')</div>
+                <details class="campana" data-campana>
+                    <summary title="Notificaciones" aria-label="Notificaciones: {{ $nCampana }}">
+                        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-1.7 1.7A1 1 0 0 0 4 19.4h16a1 1 0 0 0 .7-1.7L19 16Z"/></svg>
+                        @if ($nCampana)<span class="campana-num">{{ $nCampana > 9 ? '9+' : $nCampana }}</span>@endif
+                    </summary>
+                    <div class="campana-panel">
+                        <div class="campana-head">Notificaciones @if ($nCampana)<span class="muted">· {{ $nCampana }}</span>@endif</div>
+                        @forelse ($campana as $n)
+                            <a href="{{ $n['url'] }}" class="campana-item nivel-{{ $n['nivel'] }}">
+                                <span class="campana-ico">{{ $n['icono'] }}</span>
+                                <span><span class="campana-txt">{{ $n['texto'] }}</span>@if ($n['detalle'])<span class="campana-det">{{ $n['detalle'] }}</span>@endif</span>
+                            </a>
+                        @empty
+                            <div class="campana-vacio">Todo al día: no hay pendientes.</div>
+                        @endforelse
+                    </div>
+                </details>
+            </div>
         </header>
         <main class="contenido">
             @include('partials.avisos')
